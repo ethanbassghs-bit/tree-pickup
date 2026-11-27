@@ -1,0 +1,2324 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tree Pickup">
+<meta name="theme-color" content="#14171c">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Tree Pickup Routes</title>
+<style>
+/* required styles */
+
+.leaflet-pane,
+.leaflet-tile,
+.leaflet-marker-icon,
+.leaflet-marker-shadow,
+.leaflet-tile-container,
+.leaflet-pane > svg,
+.leaflet-pane > canvas,
+.leaflet-zoom-box,
+.leaflet-image-layer,
+.leaflet-layer {
+	position: absolute;
+	left: 0;
+	top: 0;
+	}
+.leaflet-container {
+	overflow: hidden;
+	}
+.leaflet-tile,
+.leaflet-marker-icon,
+.leaflet-marker-shadow {
+	-webkit-user-select: none;
+	   -moz-user-select: none;
+	        user-select: none;
+	  -webkit-user-drag: none;
+	}
+/* Prevents IE11 from highlighting tiles in blue */
+.leaflet-tile::selection {
+	background: transparent;
+}
+/* Safari renders non-retina tile on retina better with this, but Chrome is worse */
+.leaflet-safari .leaflet-tile {
+	image-rendering: -webkit-optimize-contrast;
+	}
+/* hack that prevents hw layers "stretching" when loading new tiles */
+.leaflet-safari .leaflet-tile-container {
+	width: 1600px;
+	height: 1600px;
+	-webkit-transform-origin: 0 0;
+	}
+.leaflet-marker-icon,
+.leaflet-marker-shadow {
+	display: block;
+	}
+/* .leaflet-container svg: reset svg max-width decleration shipped in Joomla! (joomla.org) 3.x */
+/* .leaflet-container img: map is broken in FF if you have max-width: 100% on tiles */
+.leaflet-container .leaflet-overlay-pane svg {
+	max-width: none !important;
+	max-height: none !important;
+	}
+.leaflet-container .leaflet-marker-pane img,
+.leaflet-container .leaflet-shadow-pane img,
+.leaflet-container .leaflet-tile-pane img,
+.leaflet-container img.leaflet-image-layer,
+.leaflet-container .leaflet-tile {
+	max-width: none !important;
+	max-height: none !important;
+	width: auto;
+	padding: 0;
+	}
+
+.leaflet-container img.leaflet-tile {
+	/* See: https://bugs.chromium.org/p/chromium/issues/detail?id=600120 */
+	mix-blend-mode: plus-lighter;
+}
+
+.leaflet-container.leaflet-touch-zoom {
+	-ms-touch-action: pan-x pan-y;
+	touch-action: pan-x pan-y;
+	}
+.leaflet-container.leaflet-touch-drag {
+	-ms-touch-action: pinch-zoom;
+	/* Fallback for FF which doesn't support pinch-zoom */
+	touch-action: none;
+	touch-action: pinch-zoom;
+}
+.leaflet-container.leaflet-touch-drag.leaflet-touch-zoom {
+	-ms-touch-action: none;
+	touch-action: none;
+}
+.leaflet-container {
+	-webkit-tap-highlight-color: transparent;
+}
+.leaflet-container a {
+	-webkit-tap-highlight-color: rgba(51, 181, 229, 0.4);
+}
+.leaflet-tile {
+	filter: inherit;
+	visibility: hidden;
+	}
+.leaflet-tile-loaded {
+	visibility: inherit;
+	}
+.leaflet-zoom-box {
+	width: 0;
+	height: 0;
+	-moz-box-sizing: border-box;
+	     box-sizing: border-box;
+	z-index: 800;
+	}
+/* workaround for https://bugzilla.mozilla.org/show_bug.cgi?id=888319 */
+.leaflet-overlay-pane svg {
+	-moz-user-select: none;
+	}
+
+.leaflet-pane         { z-index: 400; }
+
+.leaflet-tile-pane    { z-index: 200; }
+.leaflet-overlay-pane { z-index: 400; }
+.leaflet-shadow-pane  { z-index: 500; }
+.leaflet-marker-pane  { z-index: 600; }
+.leaflet-tooltip-pane   { z-index: 650; }
+.leaflet-popup-pane   { z-index: 700; }
+
+.leaflet-map-pane canvas { z-index: 100; }
+.leaflet-map-pane svg    { z-index: 200; }
+
+.leaflet-vml-shape {
+	width: 1px;
+	height: 1px;
+	}
+.lvml {
+	behavior: url(#default#VML);
+	display: inline-block;
+	position: absolute;
+	}
+
+
+/* control positioning */
+
+.leaflet-control {
+	position: relative;
+	z-index: 800;
+	pointer-events: visiblePainted; /* IE 9-10 doesn't have auto */
+	pointer-events: auto;
+	}
+.leaflet-top,
+.leaflet-bottom {
+	position: absolute;
+	z-index: 1000;
+	pointer-events: none;
+	}
+.leaflet-top {
+	top: 0;
+	}
+.leaflet-right {
+	right: 0;
+	}
+.leaflet-bottom {
+	bottom: 0;
+	}
+.leaflet-left {
+	left: 0;
+	}
+.leaflet-control {
+	float: left;
+	clear: both;
+	}
+.leaflet-right .leaflet-control {
+	float: right;
+	}
+.leaflet-top .leaflet-control {
+	margin-top: 10px;
+	}
+.leaflet-bottom .leaflet-control {
+	margin-bottom: 10px;
+	}
+.leaflet-left .leaflet-control {
+	margin-left: 10px;
+	}
+.leaflet-right .leaflet-control {
+	margin-right: 10px;
+	}
+
+
+/* zoom and fade animations */
+
+.leaflet-fade-anim .leaflet-popup {
+	opacity: 0;
+	-webkit-transition: opacity 0.2s linear;
+	   -moz-transition: opacity 0.2s linear;
+	        transition: opacity 0.2s linear;
+	}
+.leaflet-fade-anim .leaflet-map-pane .leaflet-popup {
+	opacity: 1;
+	}
+.leaflet-zoom-animated {
+	-webkit-transform-origin: 0 0;
+	    -ms-transform-origin: 0 0;
+	        transform-origin: 0 0;
+	}
+svg.leaflet-zoom-animated {
+	will-change: transform;
+}
+
+.leaflet-zoom-anim .leaflet-zoom-animated {
+	-webkit-transition: -webkit-transform 0.25s cubic-bezier(0,0,0.25,1);
+	   -moz-transition:    -moz-transform 0.25s cubic-bezier(0,0,0.25,1);
+	        transition:         transform 0.25s cubic-bezier(0,0,0.25,1);
+	}
+.leaflet-zoom-anim .leaflet-tile,
+.leaflet-pan-anim .leaflet-tile {
+	-webkit-transition: none;
+	   -moz-transition: none;
+	        transition: none;
+	}
+
+.leaflet-zoom-anim .leaflet-zoom-hide {
+	visibility: hidden;
+	}
+
+
+/* cursors */
+
+.leaflet-interactive {
+	cursor: pointer;
+	}
+.leaflet-grab {
+	cursor: -webkit-grab;
+	cursor:    -moz-grab;
+	cursor:         grab;
+	}
+.leaflet-crosshair,
+.leaflet-crosshair .leaflet-interactive {
+	cursor: crosshair;
+	}
+.leaflet-popup-pane,
+.leaflet-control {
+	cursor: auto;
+	}
+.leaflet-dragging .leaflet-grab,
+.leaflet-dragging .leaflet-grab .leaflet-interactive,
+.leaflet-dragging .leaflet-marker-draggable {
+	cursor: move;
+	cursor: -webkit-grabbing;
+	cursor:    -moz-grabbing;
+	cursor:         grabbing;
+	}
+
+/* marker & overlays interactivity */
+.leaflet-marker-icon,
+.leaflet-marker-shadow,
+.leaflet-image-layer,
+.leaflet-pane > svg path,
+.leaflet-tile-container {
+	pointer-events: none;
+	}
+
+.leaflet-marker-icon.leaflet-interactive,
+.leaflet-image-layer.leaflet-interactive,
+.leaflet-pane > svg path.leaflet-interactive,
+svg.leaflet-image-layer.leaflet-interactive path {
+	pointer-events: visiblePainted; /* IE 9-10 doesn't have auto */
+	pointer-events: auto;
+	}
+
+/* visual tweaks */
+
+.leaflet-container {
+	background: #ddd;
+	outline-offset: 1px;
+	}
+.leaflet-container a {
+	color: #0078A8;
+	}
+.leaflet-zoom-box {
+	border: 2px dotted #38f;
+	background: rgba(255,255,255,0.5);
+	}
+
+
+/* general typography */
+.leaflet-container {
+	font-family: "Helvetica Neue", Arial, Helvetica, sans-serif;
+	font-size: 12px;
+	font-size: 0.75rem;
+	line-height: 1.5;
+	}
+
+
+/* general toolbar styles */
+
+.leaflet-bar {
+	box-shadow: 0 1px 5px rgba(0,0,0,0.65);
+	border-radius: 4px;
+	}
+.leaflet-bar a {
+	background-color: #fff;
+	border-bottom: 1px solid #ccc;
+	width: 26px;
+	height: 26px;
+	line-height: 26px;
+	display: block;
+	text-align: center;
+	text-decoration: none;
+	color: black;
+	}
+.leaflet-bar a,
+.leaflet-control-layers-toggle {
+	background-position: 50% 50%;
+	background-repeat: no-repeat;
+	display: block;
+	}
+.leaflet-bar a:hover,
+.leaflet-bar a:focus {
+	background-color: #f4f4f4;
+	}
+.leaflet-bar a:first-child {
+	border-top-left-radius: 4px;
+	border-top-right-radius: 4px;
+	}
+.leaflet-bar a:last-child {
+	border-bottom-left-radius: 4px;
+	border-bottom-right-radius: 4px;
+	border-bottom: none;
+	}
+.leaflet-bar a.leaflet-disabled {
+	cursor: default;
+	background-color: #f4f4f4;
+	color: #bbb;
+	}
+
+.leaflet-touch .leaflet-bar a {
+	width: 30px;
+	height: 30px;
+	line-height: 30px;
+	}
+.leaflet-touch .leaflet-bar a:first-child {
+	border-top-left-radius: 2px;
+	border-top-right-radius: 2px;
+	}
+.leaflet-touch .leaflet-bar a:last-child {
+	border-bottom-left-radius: 2px;
+	border-bottom-right-radius: 2px;
+	}
+
+/* zoom control */
+
+.leaflet-control-zoom-in,
+.leaflet-control-zoom-out {
+	font: bold 18px 'Lucida Console', Monaco, monospace;
+	text-indent: 1px;
+	}
+
+.leaflet-touch .leaflet-control-zoom-in, .leaflet-touch .leaflet-control-zoom-out  {
+	font-size: 22px;
+	}
+
+
+/* layers control */
+
+.leaflet-control-layers {
+	box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+	background: #fff;
+	border-radius: 5px;
+	}
+.leaflet-control-layers-toggle {
+	background-image: none;
+	width: 36px;
+	height: 36px;
+	}
+.leaflet-retina .leaflet-control-layers-toggle {
+	background-image: none;
+	background-size: 26px 26px;
+	}
+.leaflet-touch .leaflet-control-layers-toggle {
+	width: 44px;
+	height: 44px;
+	}
+.leaflet-control-layers .leaflet-control-layers-list,
+.leaflet-control-layers-expanded .leaflet-control-layers-toggle {
+	display: none;
+	}
+.leaflet-control-layers-expanded .leaflet-control-layers-list {
+	display: block;
+	position: relative;
+	}
+.leaflet-control-layers-expanded {
+	padding: 6px 10px 6px 6px;
+	color: #333;
+	background: #fff;
+	}
+.leaflet-control-layers-scrollbar {
+	overflow-y: scroll;
+	overflow-x: hidden;
+	padding-right: 5px;
+	}
+.leaflet-control-layers-selector {
+	margin-top: 2px;
+	position: relative;
+	top: 1px;
+	}
+.leaflet-control-layers label {
+	display: block;
+	font-size: 13px;
+	font-size: 1.08333em;
+	}
+.leaflet-control-layers-separator {
+	height: 0;
+	border-top: 1px solid #ddd;
+	margin: 5px -10px 5px -6px;
+	}
+
+/* Default icon URLs */
+.leaflet-default-icon-path { /* used only in path-guessing heuristic, see L.Icon.Default */
+	background-image: none;
+	}
+
+
+/* attribution and scale controls */
+
+.leaflet-container .leaflet-control-attribution {
+	background: #fff;
+	background: rgba(255, 255, 255, 0.8);
+	margin: 0;
+	}
+.leaflet-control-attribution,
+.leaflet-control-scale-line {
+	padding: 0 5px;
+	color: #333;
+	line-height: 1.4;
+	}
+.leaflet-control-attribution a {
+	text-decoration: none;
+	}
+.leaflet-control-attribution a:hover,
+.leaflet-control-attribution a:focus {
+	text-decoration: underline;
+	}
+.leaflet-attribution-flag {
+	display: inline !important;
+	vertical-align: baseline !important;
+	width: 1em;
+	height: 0.6669em;
+	}
+.leaflet-left .leaflet-control-scale {
+	margin-left: 5px;
+	}
+.leaflet-bottom .leaflet-control-scale {
+	margin-bottom: 5px;
+	}
+.leaflet-control-scale-line {
+	border: 2px solid #777;
+	border-top: none;
+	line-height: 1.1;
+	padding: 2px 5px 1px;
+	white-space: nowrap;
+	-moz-box-sizing: border-box;
+	     box-sizing: border-box;
+	background: rgba(255, 255, 255, 0.8);
+	text-shadow: 1px 1px #fff;
+	}
+.leaflet-control-scale-line:not(:first-child) {
+	border-top: 2px solid #777;
+	border-bottom: none;
+	margin-top: -2px;
+	}
+.leaflet-control-scale-line:not(:first-child):not(:last-child) {
+	border-bottom: 2px solid #777;
+	}
+
+.leaflet-touch .leaflet-control-attribution,
+.leaflet-touch .leaflet-control-layers,
+.leaflet-touch .leaflet-bar {
+	box-shadow: none;
+	}
+.leaflet-touch .leaflet-control-layers,
+.leaflet-touch .leaflet-bar {
+	border: 2px solid rgba(0,0,0,0.2);
+	background-clip: padding-box;
+	}
+
+
+/* popup */
+
+.leaflet-popup {
+	position: absolute;
+	text-align: center;
+	margin-bottom: 20px;
+	}
+.leaflet-popup-content-wrapper {
+	padding: 1px;
+	text-align: left;
+	border-radius: 12px;
+	}
+.leaflet-popup-content {
+	margin: 13px 24px 13px 20px;
+	line-height: 1.3;
+	font-size: 13px;
+	font-size: 1.08333em;
+	min-height: 1px;
+	}
+.leaflet-popup-content p {
+	margin: 17px 0;
+	margin: 1.3em 0;
+	}
+.leaflet-popup-tip-container {
+	width: 40px;
+	height: 20px;
+	position: absolute;
+	left: 50%;
+	margin-top: -1px;
+	margin-left: -20px;
+	overflow: hidden;
+	pointer-events: none;
+	}
+.leaflet-popup-tip {
+	width: 17px;
+	height: 17px;
+	padding: 1px;
+
+	margin: -10px auto 0;
+	pointer-events: auto;
+
+	-webkit-transform: rotate(45deg);
+	   -moz-transform: rotate(45deg);
+	    -ms-transform: rotate(45deg);
+	        transform: rotate(45deg);
+	}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+	background: white;
+	color: #333;
+	box-shadow: 0 3px 14px rgba(0,0,0,0.4);
+	}
+.leaflet-container a.leaflet-popup-close-button {
+	position: absolute;
+	top: 0;
+	right: 0;
+	border: none;
+	text-align: center;
+	width: 24px;
+	height: 24px;
+	font: 16px/24px Tahoma, Verdana, sans-serif;
+	color: #757575;
+	text-decoration: none;
+	background: transparent;
+	}
+.leaflet-container a.leaflet-popup-close-button:hover,
+.leaflet-container a.leaflet-popup-close-button:focus {
+	color: #585858;
+	}
+.leaflet-popup-scrolled {
+	overflow: auto;
+	}
+
+.leaflet-oldie .leaflet-popup-content-wrapper {
+	-ms-zoom: 1;
+	}
+.leaflet-oldie .leaflet-popup-tip {
+	width: 24px;
+	margin: 0 auto;
+
+	-ms-filter: "progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678)";
+	filter: progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678);
+	}
+
+.leaflet-oldie .leaflet-control-zoom,
+.leaflet-oldie .leaflet-control-layers,
+.leaflet-oldie .leaflet-popup-content-wrapper,
+.leaflet-oldie .leaflet-popup-tip {
+	border: 1px solid #999;
+	}
+
+
+/* div icon */
+
+.leaflet-div-icon {
+	background: #fff;
+	border: 1px solid #666;
+	}
+
+
+/* Tooltip */
+/* Base styles for the element that has a tooltip */
+.leaflet-tooltip {
+	position: absolute;
+	padding: 6px;
+	background-color: #fff;
+	border: 1px solid #fff;
+	border-radius: 3px;
+	color: #222;
+	white-space: nowrap;
+	-webkit-user-select: none;
+	-moz-user-select: none;
+	-ms-user-select: none;
+	user-select: none;
+	pointer-events: none;
+	box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+	}
+.leaflet-tooltip.leaflet-interactive {
+	cursor: pointer;
+	pointer-events: auto;
+	}
+.leaflet-tooltip-top:before,
+.leaflet-tooltip-bottom:before,
+.leaflet-tooltip-left:before,
+.leaflet-tooltip-right:before {
+	position: absolute;
+	pointer-events: none;
+	border: 6px solid transparent;
+	background: transparent;
+	content: "";
+	}
+
+/* Directions */
+
+.leaflet-tooltip-bottom {
+	margin-top: 6px;
+}
+.leaflet-tooltip-top {
+	margin-top: -6px;
+}
+.leaflet-tooltip-bottom:before,
+.leaflet-tooltip-top:before {
+	left: 50%;
+	margin-left: -6px;
+	}
+.leaflet-tooltip-top:before {
+	bottom: 0;
+	margin-bottom: -12px;
+	border-top-color: #fff;
+	}
+.leaflet-tooltip-bottom:before {
+	top: 0;
+	margin-top: -12px;
+	margin-left: -6px;
+	border-bottom-color: #fff;
+	}
+.leaflet-tooltip-left {
+	margin-left: -6px;
+}
+.leaflet-tooltip-right {
+	margin-left: 6px;
+}
+.leaflet-tooltip-left:before,
+.leaflet-tooltip-right:before {
+	top: 50%;
+	margin-top: -6px;
+	}
+.leaflet-tooltip-left:before {
+	right: 0;
+	margin-right: -12px;
+	border-left-color: #fff;
+	}
+.leaflet-tooltip-right:before {
+	left: 0;
+	margin-left: -12px;
+	border-right-color: #fff;
+	}
+
+/* Printing */
+
+@media print {
+	/* Prevent printers from removing background-images of controls. */
+	.leaflet-control {
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+		}
+	}
+
+/* Layout idea: a map-first logistics tool. Charcoal surfaces, one blue for actions and the route line,
+   green = done/paid, orange = disposal. System type for instant load on iPhone. */
+:root{
+  --bg:#14171c; --surface:#1c2027; --surface2:#272c36; --line:#343b48; --text:#f4f6f9; --muted:#9ba5b5;
+  --blue:#3d7df5; --blue-ink:#ffffff; --green:#3ecf6e; --orange:#f59a2f; --red:#f06a6a; --blue-soft:rgba(61,125,245,.16);
+  --green-soft:rgba(62,207,110,.15); --orange-soft:rgba(245,154,47,.16); --red-soft:rgba(240,106,106,.15);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --r:14px; --nav-h:62px; color-scheme:dark;
+}
+:root[data-mode="light"]{
+  --bg:#eef1f5; --surface:#ffffff; --surface2:#e8ecf2; --line:#d3d9e2; --text:#14171c; --muted:#586273;
+  --blue:#2563eb; --green:#15803d; --orange:#b85c0a; --red:#c62828; --blue-soft:rgba(37,99,235,.11);
+  --green-soft:rgba(21,128,61,.12); --orange-soft:rgba(184,92,10,.13); --red-soft:rgba(198,40,40,.1); color-scheme:light;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.4 var(--font);-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--blue)}
+h1{font-size:26px;line-height:1.15;margin:0;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:13px;margin:22px 0 8px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.num{font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#app{height:100%;display:flex;flex-direction:column}
+#main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(14px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-left)) calc(var(--nav-h) + 28px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-right))}
+.wrap{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#nav button{flex:1;height:var(--nav-h);background:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:11px;font-weight:600;position:relative}
+#nav button[aria-current="page"]{color:var(--blue)}
+#nav svg{width:24px;height:24px}
+#nav .brand{display:none}
+.badge{position:absolute;top:8px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:var(--orange);color:#14171c;font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 5px}
+@media (min-width:900px){
+  #app{flex-direction:row}
+  #nav{position:static;flex-direction:column;width:92px;border-top:0;border-right:1px solid var(--line);padding:14px 0;gap:4px}
+  #nav button{flex:none;height:66px}
+  #main{padding-bottom:32px}
+  .wrap{max-width:980px}
+}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.eyebrow{color:var(--muted);font-size:13px;font-weight:600}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.card.tight{padding:10px 12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.col{display:flex;flex-direction:column;gap:8px}
+.wrapflex{display:flex;flex-wrap:wrap;gap:8px}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted)} .small{font-size:13px} .strong{font-weight:650}
+.btn{min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--text);text-align:center;line-height:1.15}
+.btn svg{width:20px;height:20px;flex:none}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:var(--blue-ink)}
+.btn.good{background:var(--green);border-color:var(--green);color:#0c1a10}
+:root[data-mode="light"] .btn.good{color:#fff}
+.btn.warn{background:var(--orange);border-color:var(--orange);color:#1c1204}
+:root[data-mode="light"] .btn.warn{color:#fff}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--red)}
+.btn.sm{min-height:40px;padding:0 12px;font-size:14px;border-radius:10px}
+.btn.big{min-height:60px;font-size:18px;border-radius:14px}
+.btn.block{width:100%}
+.btn[disabled]{opacity:.45;cursor:default}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.banner{border-radius:12px;padding:10px 12px;font-size:14px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;border:1px solid transparent}
+.banner.info{background:var(--blue-soft);border-color:var(--blue)}
+.banner.warn{background:var(--orange-soft);border-color:var(--orange)}
+.banner.bad{background:var(--red-soft);border-color:var(--red)}
+.banner.good{background:var(--green-soft);border-color:var(--green)}
+.pill{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:12px;font-size:12px;font-weight:650;background:var(--surface2);color:var(--text);white-space:nowrap}
+.pill.blue{background:var(--blue-soft);color:var(--blue)} .pill.green{background:var(--green-soft);color:var(--green)}
+.pill.orange{background:var(--orange-soft);color:var(--orange)} .pill.red{background:var(--red-soft);color:var(--red)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.stats.three{grid-template-columns:repeat(3,1fr)}
+.stat{background:var(--surface);padding:10px 12px;min-width:0}
+.stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat span{font-size:12px;color:var(--muted);display:block;line-height:1.25}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.cal button{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+.cal .d{font-size:11px;color:var(--muted);font-weight:600}
+.cal .n{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.cal .m{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.cal button.today{border-color:var(--blue)} .cal button.sel{background:var(--blue);border-color:var(--blue);color:#fff}
+.cal button.sel .d,.cal button.sel .m{color:#fff} .cal button.zero .n{color:var(--muted);font-weight:500}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field label{font-size:13px;color:var(--muted);font-weight:600}
+.field input,.field select,.field textarea,.search{width:100%;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:10px 12px}
+.field textarea{min-height:76px;resize:vertical}
+.hint{font-size:12px;color:var(--muted)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:36px;padding:0 13px;border-radius:18px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:600;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.bk{width:100%;text-align:left;display:flex;flex-direction:column;gap:7px}
+.bk .name{font-size:17px;font-weight:650;overflow-wrap:anywhere}
+.price{font-weight:700;font-variant-numeric:tabular-nums}
+.addr{overflow-wrap:anywhere}
+/* map */
+#mapBox{position:relative;height:44vh;min-height:280px;max-height:520px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#0f1216}
+:root[data-mode="light"] #mapBox{background:#dfe4ea}
+#map{position:absolute;inset:0;background:transparent}
+:root:not([data-mode="light"]) .leaflet-tile-pane{filter:invert(1) hue-rotate(200deg) brightness(.82) contrast(.92) saturate(.45)}
+.mapNote{position:absolute;left:10px;top:10px;z-index:500;max-width:calc(100% - 70px);background:rgba(20,23,28,.88);color:#fff;border-radius:9px;padding:6px 10px;font-size:12px;font-weight:600;border:1px solid var(--orange)}
+.mapBtn{position:absolute;right:10px;z-index:500;width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;color:var(--blue)}
+.mapBtn svg{width:22px;height:22px}
+.mk{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font:700 13px var(--font);color:#fff;background:#3d7df5;border:2px solid #0f1216;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.mk.done{background:#2fae5b} .mk.dump{background:#f59a2f;color:#1c1204;border-radius:15px} .mk.home{background:#f4f6f9;color:#14171c;border-radius:15px}
+.mk.idle{background:#6b7484;width:16px;height:16px;border-radius:8px;margin:7px} .mk.me{background:#3d7df5;width:18px;height:18px;border-radius:9px;border:3px solid #fff;margin:6px}
+.leaflet-container{font:12px var(--font)}
+.leaflet-control-attribution{background:rgba(20,23,28,.7)!important;color:#c7ced9!important} .leaflet-control-attribution a{color:#9cc0ff!important}
+/* itinerary */
+.stop{display:grid;grid-template-columns:58px 1fr;gap:8px;position:relative}
+.stop .rail{display:flex;flex-direction:column;align-items:center;padding-top:12px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;position:relative}
+.stop .rail:after{content:"";position:absolute;top:58px;bottom:-12px;width:2px;background:var(--blue);opacity:.45;border-radius:1px}
+.stop:last-child .rail:after{display:none}
+.stop .no{font-size:15px;font-weight:700;color:var(--text)}
+.stop .eta{font-weight:650;color:var(--text);font-size:13px;white-space:nowrap}
+.stop .body{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:11px 12px;display:flex;flex-direction:column;gap:7px;min-width:0;text-align:left;width:100%}
+.stop.disposal .body{border-color:var(--orange);background:var(--orange-soft)} .stop.disposal .no{color:var(--orange)}
+.stop.done .body{opacity:.72} .stop.done .no{color:var(--green)}
+.stop.site .body{background:transparent;border-style:dashed}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:14px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;overflow-wrap:anywhere}
+.summary{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+@media (min-width:560px){.summary{grid-template-columns:repeat(5,1fr)}.stats{grid-template-columns:repeat(4,1fr)}}
+.actionbar{position:sticky;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 6px);z-index:20;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:8px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+@media (min-width:900px){.actionbar{bottom:10px}}
+.actionbar .tot{padding:0 6px;line-height:1.15} .actionbar .tot b{color:var(--green);font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap} .actionbar .tot span{font-size:12px;color:var(--muted);display:block;white-space:nowrap}
+.actionbar .tot{flex:0 1 auto;min-width:0;overflow:hidden}
+.actionbar .btn{flex:1 1 0;min-width:0;padding:0 8px}
+.actionbar .btn.sm{flex:0 1 auto;padding:0 10px}
+/* overlays */
+#overlay:empty{display:none}
+.scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--surface);width:100%;max-width:640px;max-height:92%;overflow-y:auto;border-radius:20px 20px 0 0;padding:8px 16px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;border:1px solid var(--line);border-bottom:0}
+@media (min-width:700px){.scrim{align-items:center}.sheet{border-radius:20px;border-bottom:1px solid var(--line)}}
+.sheet .grab{width:42px;height:5px;border-radius:3px;background:var(--line);margin:2px auto 0}
+.sheet h3{margin:0;font-size:20px;overflow-wrap:anywhere}
+.driver{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column}
+.driver .dtop{padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);gap:10px}
+.driver .dbody{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px;max-width:640px;width:100%;margin:0 auto}
+.driver .dbtns{padding:10px 16px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:9px;border-top:1px solid var(--line);background:var(--surface);max-width:640px;width:100%;margin:0 auto}
+.driver .who{font-size:28px;font-weight:700;line-height:1.1;overflow-wrap:anywhere}
+.driver .where{font-size:19px;overflow-wrap:anywhere}
+.loadbar{height:12px;border-radius:6px;background:var(--surface2);overflow:hidden}
+.loadbar i{display:block;height:100%;background:var(--blue);border-radius:6px}
+.loadbar.hi i{background:var(--orange)} .loadbar.full i{background:var(--red)}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);font-size:22px;font-weight:700}
+#toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:80;max-width:min(92vw,520px);width:max-content}
+#toast:empty{display:none}
+#toast .t{background:#f4f6f9;color:#14171c;border-radius:12px;padding:10px 14px;font-weight:600;font-size:14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+#toast button{border:0;background:none;color:#2563eb;font-weight:700;padding:4px}
+#busy{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.5);display:grid;place-items:center}
+#busy[hidden]{display:none}
+#busy div{background:var(--surface);border:1px solid var(--line);padding:16px 20px;border-radius:14px;font-weight:650;display:flex;gap:12px;align-items:center;max-width:86vw}
+.spin{width:20px;height:20px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--blue);animation:sp .8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.5s}}
+.check{width:26px;height:26px;accent-color:var(--blue);flex:none}
+table.days{width:100%;border-collapse:collapse;font-size:14px} table.days td,table.days th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums} table.days th{color:var(--muted);font-weight:600;font-size:12px} table.days td:first-child,table.days th:first-child{text-align:left}
+details>summary{cursor:pointer;font-weight:650;padding:4px 0}
+pre.code{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto;font-size:12px;max-height:220px}
+
+.cal.strip{display:flex;overflow-x:auto;scrollbar-width:none;gap:6px}
+.cal.strip::-webkit-scrollbar{display:none}
+.cal.strip button{flex:none;min-width:60px;padding:5px 4px;flex-direction:row;gap:6px;justify-content:center;align-items:baseline}
+.cal.strip .n{font-size:15px} .cal.strip .m{display:none}
+
+</style>
+</head>
+<body>
+<div id="app"><nav id="nav" aria-label="Main"></nav><main id="main"></main></div>
+<div id="overlay"></div>
+<div id="toast" aria-live="polite"></div>
+<div id="busy" hidden><div><i class="spin"></i><span></span></div></div>
+<div id="mapHolder" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* core.js — pure logic (no DOM, no network). Runs in the browser as window.Core and in Node for tests.
+   Sections: dates/format · CSV + column mapping · pricing/capacity · travel estimates ·
+   route optimizer (capacitated, disposal-aware) · scheduler · navigation links */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Core = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+'use strict';
+
+/* ---------- dates & formatting ---------- */
+const MI = 1609.344;
+const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const pad = n => String(n).padStart(2, '0');
+const isoDate = (y, m, d) => y + '-' + pad(m) + '-' + pad(d);
+const utc = iso => { const p = iso.split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]); };
+function addDays(iso, n) { const t = new Date(utc(iso) + n * 864e5); return isoDate(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()); }
+function dayDiff(a, b) { return Math.round((utc(b) - utc(a)) / 864e5); }
+function dateRange(a, b) { const out = []; for (let d = a; d <= b && out.length < 62; d = addDays(d, 1)) out.push(d); return out; }
+function validDate(y, m, d) {
+  if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return '';
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCDate() === d ? isoDate(y, m, d) : '';
+}
+/* Accepts 2026-12-26, 12/26/2026, 12/26, "Dec 26", "Saturday, December 26, 2026", "12/26/2026 14:03:11". */
+function parseDate(v, seasonStart) {
+  if (v == null) return '';
+  const t = String(v).trim(); if (!t) return '';
+  const sy = seasonStart ? +seasonStart.slice(0, 4) : new Date().getFullYear();
+  const yearFor = m => (m >= 7 ? sy : sy + 1);
+  let m;
+  if ((m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return validDate(+m[1], +m[2], +m[3]);
+  if ((m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?/))) {
+    let y = m[3] ? +m[3] : yearFor(+m[1]); if (y < 100) y += 2000;
+    return validDate(y, +m[1], +m[2]);
+  }
+  const low = t.toLowerCase();
+  const mi = MONTHS.findIndex(x => low.includes(x));
+  if (mi >= 0) {
+    const ym = low.match(/\b(20\d{2})\b/);
+    const dm = low.replace(/\b20\d{2}\b/, ' ').match(/\b(\d{1,2})(?:st|nd|rd|th)?\b/);
+    if (dm) return validDate(ym ? +ym[1] : yearFor(mi + 1), mi + 1, +dm[1]);
+  }
+  return '';
+}
+function fmtDate(iso, long) {
+  if (!iso) return '—';
+  const p = iso.split('-').map(Number), dow = new Date(utc(iso)).getUTCDay();
+  return DOW[dow] + ', ' + MON[p[1] - 1] + ' ' + p[2] + (long ? ', ' + p[0] : '');
+}
+function sheetDate(iso) { if (!iso) return ''; const p = iso.split('-').map(Number); return p[1] + '/' + p[2] + '/' + p[0]; }
+function parseHM(s) { const m = String(s || '').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : 480; }
+function fmtTime(min) {
+  if (min == null || !isFinite(min)) return '—';
+  let t = Math.round(min); const next = t >= 1440; t = ((t % 1440) + 1440) % 1440;
+  const h = Math.floor(t / 60), mm = t % 60;
+  return ((h + 11) % 12 + 1) + ':' + pad(mm) + ' ' + (h < 12 ? 'AM' : 'PM') + (next ? ' (+1d)' : '');
+}
+function fmtDur(min) {
+  if (min == null || !isFinite(min)) return '—';
+  const t = Math.max(0, Math.round(min)); const h = Math.floor(t / 60), m = t % 60;
+  return h ? h + 'h ' + pad(m) + 'm' : m + ' min';
+}
+function fmtDist(meters, units) {
+  if (meters == null || !isFinite(meters)) return '—';
+  return units === 'km' ? (meters / 1000).toFixed(1) + ' km' : (meters / MI).toFixed(1) + ' mi';
+}
+function money(n) { if (n == null || !isFinite(n)) return '—'; return '$' + (Math.round(n * 100) % 100 ? n.toFixed(2) : Math.round(n)); }
+function todayISO(tz) {
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  catch (e) { const d = new Date(); return isoDate(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
+}
+function nowMin(tz) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+    const g = k => +parts.find(p => p.type === k).value;
+    return (g('hour') % 24) * 60 + g('minute');
+  } catch (e) { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+}
+const digits = s => String(s == null ? '' : s).replace(/\D/g, '');
+function phoneE164(s) { const d = digits(s); if (d.length === 10) return '+1' + d; if (d.length === 11 && d[0] === '1') return '+' + d; return d ? '+' + d : ''; }
+function fmtPhone(s) { let d = digits(s); if (d.length === 11 && d[0] === '1') d = d.slice(1); return d.length === 10 ? '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) : String(s || ''); }
+function haversine(a, b) {
+  const R = 6371000, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function rng(seed) { let a = seed >>> 0 || 1; return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+/* ---------- CSV ---------- */
+function parseCSV(text) {
+  text = String(text || '').replace(/^﻿/, '');
+  const rows = []; let row = [], cur = '', q = false;
+  // Pasted straight from a spreadsheet = tab-separated. Detect from the first line.
+  const first = text.split(/\r?\n/, 1)[0] || '';
+  const sep = (first.split('\t').length > first.split(',').length) ? '\t' : ',';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += c;
+    } else if (c === '"' && cur === '') q = true;
+    else if (c === sep) { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur); cur = ''; rows.push(row); row = [];
+    } else cur += c;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(c => String(c).trim() !== ''));
+}
+function toCSV(rows) {
+  return rows.map(r => r.map(c => { const s = c == null ? '' : String(c); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n') + '\r\n';
+}
+/* The real sheet's headers (read from "Christmas Tree Pickup 2026–2027" → Form Responses 1). */
+const DEFAULT_HEADERS = ['Timestamp', 'Full name', 'Phone number', 'Pickup address, including ZIP code', 'Which pickup service would you like?',
+  'Is your Christmas tree taller than 9 feet?', 'Preferred pickup date', 'Preferred payment method', 'Additional instructions',
+  'Confirmed Pickup Date', 'Pickup Status', 'Paid?', 'Notes', 'Price Override', 'Price'];
+/* Columns are matched by header text, not position. First matching rule wins; each column is used once. */
+const HEADER_RULES = [
+  ['timestamp', /^time ?stamp|submitted/],
+  ['priceOverride', /override/],
+  ['confirmedDate', /confirm/],
+  ['preferredDate', /prefer.*date|requested.*date/],
+  ['payMethod', /payment method|pay.*method|how.*pay/],
+  ['paid', /^paid|payment status|payment received/],
+  ['status', /pickup status|^status/],
+  ['address', /address/],
+  ['phone', /phone|mobile|cell/],
+  ['service', /service|indoor|outdoor/],
+  ['oversized', /taller|9 ?(feet|ft|foot)|oversize|tree size|height/],
+  ['instructions', /instruction|anything else|comments/],
+  ['notes', /note/],
+  ['price', /price|amount|total/],
+  ['name', /name/]
+];
+function mapHeaders(headerRow) {
+  const map = {}, used = new Set();
+  const norm = headerRow.map(h => String(h || '').trim().toLowerCase());
+  for (const [field, re] of HEADER_RULES) {
+    const i = norm.findIndex((h, k) => !used.has(k) && re.test(h));
+    if (i >= 0) { map[field] = i; used.add(i); }
+  }
+  const missing = HEADER_RULES.map(r => r[0]).filter(f => !(f in map));
+  return { map, missing };
+}
+function parseMoney(v) { const t = String(v == null ? '' : v).replace(/[$,\s]/g, ''); if (t === '') return null; const n = Number(t); return isFinite(n) ? n : null; }
+const truthy = v => /^(y|yes|true|paid|x|✓|✔|1)\b/i.test(String(v == null ? '' : v).trim());
+function normStatus(v, confirmedDate) {
+  const t = String(v || '').toLowerCase();
+  if (/complete|done|picked/.test(t)) return 'Completed';
+  if (/cancel/.test(t)) return 'Cancelled';
+  if (/schedul|confirm/.test(t)) return 'Scheduled';
+  return confirmedDate ? 'Scheduled' : 'Pending';
+}
+function bookingKey(ts, phone, name, address) {
+  const t = String(ts || '').trim();
+  return t ? t + '|' + digits(phone) : 'x|' + String(name || '').trim().toLowerCase() + '|' + normAddr(address);
+}
+const normAddr = a => String(a || '').toLowerCase().replace(/[.,#]/g, ' ').replace(/\s+/g, ' ').trim();
+function rowToBooking(row, map, seasonStart) {
+  const g = f => (f in map ? String(row[map[f]] == null ? '' : row[map[f]]).trim() : '');
+  const name = g('name'), address = g('address');
+  if (!name && !address) return null;
+  const confirmedDate = parseDate(g('confirmedDate'), seasonStart);
+  return {
+    key: bookingKey(g('timestamp'), g('phone'), name, address),
+    timestamp: g('timestamp'), name, phone: g('phone'), address,
+    service: /indoor|inside|in-home|removal/i.test(g('service')) ? 'indoor' : 'outdoor',
+    oversized: truthy(g('oversized')),
+    preferredDate: parseDate(g('preferredDate'), seasonStart), preferredRaw: g('preferredDate'),
+    payMethod: g('payMethod'), instructions: g('instructions'),
+    confirmedDate, status: normStatus(g('status'), confirmedDate), paid: truthy(g('paid')),
+    notes: g('notes'), priceOverride: parseMoney(g('priceOverride')), sheetPrice: parseMoney(g('price'))
+  };
+}
+/* Merge imported rows into existing bookings. Never duplicates (matched on timestamp+phone).
+   Fields edited in the app and not yet written back to the sheet ("dirty") are kept. */
+const CUSTOMER_FIELDS = ['name', 'phone', 'address', 'service', 'oversized', 'preferredDate', 'preferredRaw', 'payMethod', 'instructions', 'sheetPrice', 'timestamp'];
+const OPS_FIELDS = ['confirmedDate', 'status', 'paid', 'notes', 'priceOverride'];
+function mergeImport(existing, incoming, makeId) {
+  const byKey = new Map(existing.map(b => [b.key, b]));
+  const seen = new Set(); const res = { added: 0, updated: 0, unchanged: 0, duplicates: 0, bookings: existing.slice() };
+  for (const inc of incoming) {
+    if (!inc) continue;
+    if (seen.has(inc.key)) { res.duplicates++; continue; }
+    seen.add(inc.key);
+    const cur = byKey.get(inc.key);
+    if (!cur) {
+      const b = Object.assign({ id: makeId(), src: 'sheet', dirty: {}, geo: null }, inc);
+      res.bookings.push(b); byKey.set(b.key, b); res.added++; continue;
+    }
+    let changed = false;
+    for (const f of CUSTOMER_FIELDS) if (cur[f] !== inc[f] && !(cur.dirty && cur.dirty[f])) {
+      if (f === 'address' && normAddr(cur.address) !== normAddr(inc.address)) cur.geo = null;
+      cur[f] = inc[f]; changed = true;
+    }
+    for (const f of OPS_FIELDS) if (cur[f] !== inc[f] && !(cur.dirty && cur.dirty[f])) { cur[f] = inc[f]; changed = true; }
+    changed ? res.updated++ : res.unchanged++;
+  }
+  return res;
+}
+/* Same address + phone booked twice (different timestamps): flagged for review, never auto-removed. */
+function findPossibleDuplicates(bookings) {
+  const m = new Map(), out = new Set();
+  for (const b of bookings) {
+    if (b.status === 'Cancelled') continue;
+    const k = normAddr(b.address) + '|' + digits(b.phone);
+    if (m.has(k)) { out.add(b.id); out.add(m.get(k)); } else m.set(k, b.id);
+  }
+  return out;
+}
+function bookingsToCSV(bookings, headers, settings) {
+  const hdr = headers && headers.length ? headers : DEFAULT_HEADERS;
+  const { map } = mapHeaders(hdr);
+  const rows = [hdr];
+  for (const b of bookings) {
+    const r = hdr.map(() => '');
+    const put = (f, v) => { if (f in map) r[map[f]] = v == null ? '' : v; };
+    put('timestamp', b.timestamp); put('name', b.name); put('phone', b.phone); put('address', b.address);
+    put('service', b.service === 'indoor' ? 'Indoor removal' : 'Outdoor pickup');
+    put('oversized', b.oversized ? 'Yes' : 'No');
+    put('preferredDate', b.preferredRaw || sheetDate(b.preferredDate));
+    put('payMethod', b.payMethod); put('instructions', b.instructions);
+    put('confirmedDate', sheetDate(b.confirmedDate)); put('status', b.status); put('paid', b.paid ? 'Yes' : 'No');
+    put('notes', b.notes); put('priceOverride', b.priceOverride == null ? '' : b.priceOverride);
+    put('price', finalPrice(b, settings));
+    rows.push(r);
+  }
+  return toCSV(rows);
+}
+
+/* ---------- pricing & capacity ---------- */
+function finalPrice(b, s) {
+  if (b.priceOverride != null) return b.priceOverride;
+  if (b.sheetPrice != null) return b.sheetPrice;
+  return b.service === 'indoor' ? s.priceIndoor : s.priceOutdoor;
+}
+const treeSpaces = (b, s) => Math.max(0, +(b.oversized ? s.oversizedSpaces : s.standardSpaces) || 0);
+const serviceMinutes = (b, s) => b.serviceMin != null ? +b.serviceMin : +(b.service === 'indoor' ? s.indoorMin : s.outdoorMin) || 0;
+
+/* ---------- travel estimates (used only when road data is unavailable; always labelled approximate) ---------- */
+const APPROX = { circuity: 1.35, mps: 8.5, legOverheadSec: 25 };
+function approxLeg(a, b) {
+  const m = haversine(a, b) * APPROX.circuity;
+  return m < 1 ? { sec: 0, m: 0 } : { sec: Math.round(m / APPROX.mps + APPROX.legOverheadSec), m: Math.round(m) };
+}
+function approxMatrix(pts) {
+  const n = pts.length, T = [], D = [];
+  for (let i = 0; i < n; i++) { T.push(new Array(n)); D.push(new Array(n)); for (let j = 0; j < n; j++) { const l = i === j ? { sec: 0, m: 0 } : approxLeg(pts[i], pts[j]); T[i][j] = l.sec; D[i][j] = l.m; } }
+  return { T, D };
+}
+function decodePolyline(str, precision) {
+  const f = Math.pow(10, precision || 5), out = []; let i = 0, lat = 0, lng = 0;
+  while (i < str.length) {
+    for (let k = 0; k < 2; k++) {
+      let r = 0, s = 0, b;
+      do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << s; s += 5; } while (b >= 32);
+      const d = (r & 1) ? ~(r >> 1) : (r >> 1);
+      if (k === 0) lat += d; else lng += d;
+    }
+    out.push([lat / f, lng / f]);
+  }
+  return out;
+}
+
+/* ---------- route optimizer ----------
+   Problem P: { T, D (seconds / meters, NxN, may be asymmetric), start, depot (disposal), home (-1 = don't return),
+                cap, load0 (trees already on the truck), dumpSec, demand[], service[] (minutes), xy[] (optional {lat,lng}) }
+   A route is: start → trip → disposal → trip → disposal … → disposal → home.
+   For any customer ORDER, evalOrder() finds the best places to break for disposal exactly (dynamic programme),
+   including dumping early when that is quicker and dumping first when the truck starts loaded.
+   The search over orders is heuristic (several constructions + local search + perturbation) and is NOT a proof of optimality. */
+function makeEvaluator(P) {
+  const { T, start, depot, home, cap, dumpSec } = P, load0 = P.load0 || 0;
+  const dem = P.demand.map(d => Math.min(d, cap));           // a single stop larger than the truck is clamped (flagged by the app)
+  let f = new Float64Array(64), bp = new Int32Array(64);
+  const tail = home >= 0 ? T[depot][home] : 0;
+  function run(order, variant, want) {
+    const n = order.length;
+    if (f.length < n + 1) { f = new Float64Array(n + 8); bp = new Int32Array(n + 8); }
+    const cap0 = variant ? cap : cap - load0, origin = variant ? depot : start;
+    f[0] = variant ? T[start][depot] + dumpSec : 0;
+    for (let k = 1; k <= n; k++) f[k] = Infinity;
+    for (let i = 0; i < n; i++) {
+      if (f[i] === Infinity) continue;
+      const c = i === 0 ? cap0 : cap, from = i === 0 ? origin : depot;
+      let load = 0, chain = T[from][order[i]];
+      for (let j = i; j < n; j++) {
+        load += dem[order[j]];
+        if (load > c) break;
+        if (j > i) chain += T[order[j - 1]][order[j]];
+        const tot = f[i] + chain + T[order[j]][depot] + dumpSec;
+        if (tot < f[j + 1]) { f[j + 1] = tot; bp[j + 1] = i; }
+      }
+    }
+    if (f[n] === Infinity) return null;
+    const out = { cost: f[n] + tail, preDump: !!variant };
+    if (want) { const cuts = []; for (let k = n; k > 0; k = bp[k]) cuts.unshift(k); out.cuts = cuts; }
+    return out;
+  }
+  function evalOrder(order, want) {
+    if (!order.length) {
+      if (load0 > 0) return { cost: T[start][depot] + dumpSec + tail, preDump: true, cuts: [] };
+      return { cost: home >= 0 ? T[start][home] : 0, preDump: false, cuts: [] };
+    }
+    let best = run(order, 0, want);
+    if (load0 > 0) {                                          // truck starts loaded: also consider unloading first
+      if (best && want) best.cuts = best.cuts.slice();
+      const b = run(order, 1, want);
+      if (b && (!best || b.cost < best.cost)) best = b;
+    }
+    return best || { cost: Infinity, preDump: false, cuts: [] };
+  }
+  return { evalOrder, cost: o => evalOrder(o, false).cost };
+}
+function localSearch(order, cost, deadline) {
+  let best = cost(order), improved = true; const n = order.length;
+  if (n < 2) return { order, cost: best };
+  const EPS = 1e-7;
+  while (improved && Date.now() < deadline) {
+    improved = false;
+    // 2-opt: reverse a stretch of the route
+    for (let i = 0; i < n - 1; i++) for (let j = i + 1; j < n; j++) {
+      const cand = order.slice(0, i).concat(order.slice(i, j + 1).reverse(), order.slice(j + 1));
+      const c = cost(cand); if (c < best - EPS) { order = cand; best = c; improved = true; }
+    }
+    // or-opt: move a run of 1–3 stops elsewhere (either direction)
+    for (let len = 1; len <= 3 && len < n; len++) for (let i = 0; i + len <= n; i++) {
+      const seg = order.slice(i, i + len), rest = order.slice(0, i).concat(order.slice(i + len));
+      let bc = best, bo = null;
+      for (let k = 0; k <= rest.length; k++) {
+        if (k === i) continue;
+        for (let rev = 0; rev < (len > 1 ? 2 : 1); rev++) {
+          const cand = rest.slice(0, k).concat(rev ? seg.slice().reverse() : seg, rest.slice(k));
+          const c = cost(cand); if (c < bc - EPS) { bc = c; bo = cand; }
+        }
+      }
+      if (bo) { order = bo; best = bc; improved = true; }
+    }
+    // swap two stops
+    for (let i = 0; i < n - 1; i++) for (let j = i + 1; j < n; j++) {
+      const cand = order.slice(); cand[i] = order[j]; cand[j] = order[i];
+      const c = cost(cand); if (c < best - EPS) { order = cand; best = c; improved = true; }
+    }
+  }
+  return { order, cost: best };
+}
+function buildNearest(P, custs, from) {
+  const left = custs.slice(), out = []; let cur = from;
+  while (left.length) {
+    let bi = 0; for (let k = 1; k < left.length; k++) if (P.T[cur][left[k]] < P.T[cur][left[bi]]) bi = k;
+    cur = left[bi]; out.push(cur); left.splice(bi, 1);
+  }
+  return out;
+}
+function buildInsertion(custs, cost) {
+  let order = [];
+  // farthest-first seeding keeps clusters together; each stop goes where it adds the least total time
+  for (const c of custs) {
+    let bc = Infinity, bo = null;
+    for (let k = 0; k <= order.length; k++) { const cand = order.slice(0, k).concat([c], order.slice(k)); const v = cost(cand); if (v < bc) { bc = v; bo = cand; } }
+    order = bo;
+  }
+  return order;
+}
+function buildSweeps(P, custs) {
+  if (!P.xy) return [];
+  const c = P.xy[P.depot], ang = i => Math.atan2(P.xy[i].lat - c.lat, (P.xy[i].lng - c.lng) * Math.cos(c.lat * Math.PI / 180));
+  const sorted = custs.slice().sort((a, b) => ang(a) - ang(b)), out = [];
+  const n = sorted.length, rots = Math.min(n, 6);
+  for (let r = 0; r < rots; r++) { const k = Math.floor(r * n / rots); const o = sorted.slice(k).concat(sorted.slice(0, k)); out.push(o, o.slice().reverse()); }
+  return out;
+}
+function optimize(P, opts) {
+  opts = opts || {};
+  const custs = opts.customers || [];
+  const ev = makeEvaluator(P), t0 = Date.now(), budget = opts.timeMs == null ? 1200 : opts.timeMs, deadline = t0 + budget;
+  const rand = rng(opts.seed || 12345), cands = [];
+  const consider = (name, order) => { const raw = ev.cost(order); const ls = localSearch(order, ev.cost, opts.quick ? Date.now() + 6 : Math.max(deadline, Date.now() + 40)); cands.push({ name, startCost: raw, cost: ls.cost, order: ls.order }); };
+  if (custs.length === 0) { const e = ev.evalOrder([], true); return { order: [], cost: e.cost, cuts: e.cuts, preDump: e.preDump, candidates: [], ms: 0, iterations: 0 }; }
+  if (opts.initial && opts.initial.length === custs.length) consider('Current order', opts.initial.slice());
+  consider('Nearest neighbor', buildNearest(P, custs, P.start));
+  consider('Nearest neighbor from disposal', buildNearest(P, custs, P.depot));
+  const far = custs.slice().sort((a, b) => P.T[P.start][b] - P.T[P.start][a]);
+  consider('Cheapest insertion', buildInsertion(far, ev.cost));
+  let sw = buildSweeps(P, custs), swBest = null;
+  for (const o of sw) { const c = ev.cost(o); if (!swBest || c < swBest.c) swBest = { c, o }; }
+  if (swBest) consider('Geographic sweep', swBest.o);
+  let best = cands.reduce((a, b) => (b.cost < a.cost ? b : a));
+  let order = best.order, cost = best.cost, it = 0; const n = order.length;
+  // perturb the best route and re-improve until the time budget runs out
+  while (n >= 4 && Date.now() < deadline && it < (opts.maxIter || 400)) {
+    it++;
+    let cand = order.slice();
+    const moves = 1 + Math.floor(rand() * 3);
+    for (let m = 0; m < moves; m++) {
+      const len = 1 + Math.floor(rand() * Math.min(4, n - 1)), i = Math.floor(rand() * (n - len + 1));
+      const seg = cand.splice(i, len); if (rand() < 0.5) seg.reverse();
+      cand.splice(Math.floor(rand() * (cand.length + 1)), 0, ...seg);
+    }
+    const ls = localSearch(cand, ev.cost, deadline + 30);
+    if (ls.cost < cost - 1e-7) { order = ls.order; cost = ls.cost; }
+  }
+  const e = ev.evalOrder(order, true);
+  return { order, cost: e.cost, cuts: e.cuts, preDump: e.preDump, ms: Date.now() - t0, iterations: it,
+    candidates: cands.map(c => ({ name: c.name, startCost: c.startCost, cost: c.cost })) };
+}
+/* Turn an order + disposal breaks into a timed itinerary. Times are minutes after midnight. */
+function buildPlan(P, order, ev, startMin) {
+  const stops = []; let t = startMin, load = P.load0 || 0, cur = P.start, driveSec = 0, driveM = 0, serviceMin = 0, disposalMin = 0, disposals = 0;
+  const go = to => { const s = P.T[cur][to], m = P.D ? P.D[cur][to] : 0; t += s / 60; driveSec += s; driveM += m; cur = to; return { driveSec: s, driveM: m }; };
+  const dump = () => {
+    const g = go(P.depot), arrive = t; t += P.dumpSec / 60; disposalMin += P.dumpSec / 60; disposals++;
+    stops.push(Object.assign({ type: 'disposal', node: P.depot, arrive, depart: t, loadBefore: load, loadAfter: 0 }, g)); load = 0;
+  };
+  if (ev.preDump) dump();
+  let pos = 0;
+  for (const cut of ev.cuts) {
+    for (; pos < cut; pos++) {
+      const node = order[pos], g = go(node), arrive = t, sm = P.service[node] || 0;
+      t += sm; serviceMin += sm; load += P.demand[node];
+      stops.push(Object.assign({ type: 'pickup', node, arrive, depart: t, serviceMin: sm, loadAfter: load }, g));
+    }
+    dump();
+  }
+  if (P.home >= 0 && (stops.length || P.start !== P.home)) { const g = go(P.home); stops.push(Object.assign({ type: 'home', node: P.home, arrive: t, loadAfter: load }, g)); }
+  return { stops, totals: { startMin, finishMin: t, workMin: t - startMin, driveSec, driveM, serviceMin, disposalMin, disposals, customers: order.length } };
+}
+/* Independent check of a finished plan — used by the tests and by the app before it shows a route. */
+function validatePlan(P, customers, plan) {
+  const errs = [], seen = new Map(); let load = P.load0 || 0;
+  for (const s of plan.stops) {
+    if (s.type === 'pickup') {
+      seen.set(s.node, (seen.get(s.node) || 0) + 1); load += P.demand[s.node];
+      if (load > P.cap && P.demand[s.node] <= P.cap) errs.push('capacity exceeded at node ' + s.node + ' (' + load + '/' + P.cap + ')');
+      if (Math.abs(s.loadAfter - load) > 1e-9) errs.push('load mismatch at node ' + s.node);
+      if (Math.abs((s.depart - s.arrive) - (P.service[s.node] || 0)) > 1e-6) errs.push('service time missing at node ' + s.node);
+    } else if (s.type === 'disposal') load = 0;
+  }
+  for (const c of customers) if (seen.get(c) !== 1) errs.push('customer node ' + c + ' appears ' + (seen.get(c) || 0) + ' times');
+  if (seen.size !== customers.length) errs.push('unexpected stops on route');
+  if (load !== 0) errs.push('truck not empty at end of day (' + load + ')');
+  const last = plan.stops[plan.stops.length - 1];
+  if (P.home >= 0 && plan.stops.length && last.type !== 'home') errs.push('route does not end at home');
+  for (let i = 1; i < plan.stops.length; i++) if (plan.stops[i].arrive < plan.stops[i - 1].arrive - 1e-9) errs.push('times not increasing');
+  return errs;
+}
+
+/* ---------- scheduler ----------
+   For each pending request, estimate what each available day would cost in extra time and pick a day.
+   Uses straight-line × road-factor estimates (fast, offline) — the Routes screen uses road times. */
+function dayProblem(home, dump, custs, s) {
+  const pts = [home, dump].concat(custs.map(c => c.pt)), mx = approxMatrix(pts);
+  return { T: mx.T, D: mx.D, start: 0, depot: 1, home: s.returnHome ? 0 : -1, cap: s.capacity, load0: 0, dumpSec: s.disposalMin * 60,
+    demand: [0, 0].concat(custs.map(c => c.demand)), service: [0, 0].concat(custs.map(c => c.serviceMin)), xy: pts };
+}
+function dayLoad(home, dump, custs, s) {
+  if (!custs.length) return { stops: 0, workMin: 0, driveMin: 0, trees: 0, disposals: 0 };
+  const P = dayProblem(home, dump, custs, s), ids = custs.map((c, i) => i + 2);
+  const r = optimize(P, { customers: ids, timeMs: 0, maxIter: 0, quick: true });
+  const service = custs.reduce((a, c) => a + c.serviceMin, 0), trees = custs.reduce((a, c) => a + c.demand, 0);
+  const disposals = r.cuts.length + (r.preDump ? 1 : 0);
+  return { stops: custs.length, workMin: r.cost / 60 + service, driveMin: r.cost / 60 - disposals * s.disposalMin, trees, disposals };
+}
+function recommend(input) {
+  const { pending, home, dump, s, dates, today } = input;
+  const days = {}; for (const d of dates) days[d] = (input.days[d] || []).slice();
+  const cache = {}; const load = d => cache[d] || (cache[d] = dayLoad(home, dump, days[d], s));
+  const maxWork = (s.maxHours || 8) * 60, tol = s.prefToleranceMin == null ? 10 : s.prefToleranceMin, out = [];
+  const open = dates.filter(d => !today || d >= today);
+  for (const p of pending) {
+    if (!p.pt) { out.push({ id: p.id, requested: p.preferred, recommended: '', located: false, reason: 'Address not located yet, so distance can’t be estimated.' }); continue; }
+    if (!open.length) { out.push({ id: p.id, requested: p.preferred, recommended: '', located: true, reason: 'No pickup days left in the season.' }); continue; }
+    const opts = open.map(d => {
+      const before = load(d), after = dayLoad(home, dump, days[d].concat([p]), s);
+      return { date: d, before, after, addMin: after.workMin - before.workMin, over: after.workMin > maxWork };
+    });
+    const pref = opts.find(o => o.date === p.preferred);
+    const fits = opts.filter(o => !o.over), pool = fits.length ? fits : opts;
+    const minAdd = Math.min(...pool.map(o => o.addMin));
+    const score = o => o.addMin + (p.preferred ? Math.abs(dayDiff(p.preferred, o.date)) * 1.5 : 0);
+    let pick, reason;
+    if (pref && !pref.over && pref.addMin <= minAdd + tol) { pick = pref; reason = 'Requested day works: adds about ' + fmtDur(pref.addMin) + (pref.before.stops ? ' to a day with ' + pref.before.stops + ' stop' + (pref.before.stops > 1 ? 's' : '') + '.' : ' (first stop that day).'); }
+    else {
+      pick = pool.reduce((a, b) => (score(b) < score(a) ? b : a));
+      if (!p.preferred) reason = 'No readable requested date. ' + fmtDate(pick.date) + ' adds the least time (about ' + fmtDur(pick.addMin) + ').';
+      else if (!pref) reason = 'Requested ' + fmtDate(p.preferred) + ' is ' + (today && p.preferred < today ? 'in the past' : 'outside the season') + '. ' + fmtDate(pick.date) + ' adds about ' + fmtDur(pick.addMin) + '.';
+      else if (pref.over) reason = 'Requested ' + fmtDate(p.preferred) + ' would run to about ' + fmtDur(pref.after.workMin) + ', over your ' + (s.maxHours || 8) + 'h limit. ' + fmtDate(pick.date) + ' adds about ' + fmtDur(pick.addMin) + '.';
+      else reason = 'Requested ' + fmtDate(p.preferred) + ' adds about ' + fmtDur(pref.addMin) + '; ' + fmtDate(pick.date) + ' adds about ' + fmtDur(pick.addMin) + ' (saves about ' + fmtDur(pref.addMin - pick.addMin) + ').';
+      if (!fits.length) reason += ' Every open day is over your daily limit.';
+    }
+    const nearby = days[pick.date].map(c => ({ name: c.name, m: haversine(c.pt, p.pt), tentative: !!c.tentative })).filter(x => x.m <= 1000).sort((a, b) => a.m - b.m).slice(0, 4);
+    out.push({ id: p.id, requested: p.preferred, recommended: pick.date, located: true, changed: !!p.preferred && pick.date !== p.preferred,
+      addMin: pick.addMin, prefAddMin: pref ? pref.addMin : null, before: pick.before, after: pick.after, over: pick.over, nearby, reason,
+      options: opts.map(o => ({ date: o.date, addMin: o.addMin, stops: o.after.stops, workMin: o.after.workMin, over: o.over })) });
+    days[pick.date] = days[pick.date].concat([Object.assign({}, p, { tentative: true })]); delete cache[pick.date];
+  }
+  return out;
+}
+
+/* ---------- navigation & messaging links ---------- */
+const enc = encodeURIComponent;
+/* Apple "unified" Maps URLs (iOS 18.4+): /directions with destination, repeated waypoint, mode. Source omitted = current location. */
+function navStop(address, app) {
+  if (app === 'google') return 'https://www.google.com/maps/dir/?api=1&destination=' + enc(address) + '&travelmode=driving';
+  if (app === 'apple-legacy') return 'https://maps.apple.com/?daddr=' + enc(address) + '&dirflg=d';
+  return 'https://maps.apple.com/directions?destination=' + enc(address) + '&mode=driving';
+}
+/* Ordered multi-stop links, split into consecutive segments so the optimized order is preserved. */
+function navRoute(addresses, app, maxStops) {
+  const size = app === 'apple-legacy' ? 1 : Math.max(2, maxStops || 10), segs = [];   // the legacy Apple link has no waypoint support
+  for (let i = 0; i < addresses.length; i += size) {
+    const chunk = addresses.slice(i, i + size), dest = chunk[chunk.length - 1], way = chunk.slice(0, -1);
+    let url;
+    if (app === 'google') url = 'https://www.google.com/maps/dir/?api=1&destination=' + enc(dest) + (way.length ? '&waypoints=' + way.map(enc).join('%7C') : '') + '&travelmode=driving';
+    else if (app === 'apple-legacy') url = 'https://maps.apple.com/?daddr=' + enc(dest) + '&dirflg=d';
+    else url = 'https://maps.apple.com/directions?destination=' + enc(dest) + way.map(w => '&waypoint=' + enc(w)).join('') + '&mode=driving';
+    segs.push({ from: i + 1, to: i + chunk.length, url, stops: chunk.length });
+  }
+  return segs;
+}
+function smsLink(phone, body) { const p = phoneE164(phone); if (!p) return ''; return 'sms:' + p + (body ? '?&body=' + enc(body) : ''); }
+
+return { MI, addDays, dayDiff, dateRange, parseDate, fmtDate, sheetDate, parseHM, fmtTime, fmtDur, fmtDist, money, todayISO, nowMin, digits, phoneE164, fmtPhone, haversine, rng,
+  parseCSV, toCSV, DEFAULT_HEADERS, mapHeaders, rowToBooking, mergeImport, findPossibleDuplicates, bookingsToCSV, bookingKey, normAddr, parseMoney,
+  finalPrice, treeSpaces, serviceMinutes, APPROX, approxLeg, approxMatrix, decodePolyline,
+  makeEvaluator, localSearch, optimize, buildPlan, validatePlan, dayLoad, recommend, navStop, navRoute, smsLink };
+});
+
+</script>
+<script>
+(function () {
+/* app-data.js — state, persistence, providers (geocoding, road routing, Google Sheets), bookings, route planning.
+   No rendering here. UI lives in app-ui.js. */
+'use strict';
+const C = window.Core;
+const enc = encodeURIComponent;
+
+/* ---------- settings & state ---------- */
+const STORE_KEY = 'treeroute.v1';
+const DEFAULTS = {
+  homeAddress: '', disposalAddress: '650 Ponce De Leon Ave NE, Atlanta, GA 30308',
+  capacity: 20, standardSpaces: 1, oversizedSpaces: 2,
+  outdoorMin: 5, indoorMin: 15, disposalMin: 10, startTime: '08:00', maxHours: 8, returnHome: true,
+  navApp: 'apple', units: 'mi', theme: 'dark',
+  priceOutdoor: 30, priceIndoor: 60, seasonStart: '2026-12-26', seasonEnd: '2027-01-08', timeZone: 'America/New_York',
+  osrmUrl: 'https://router.project-osrm.org', maxNavStops: 10, sheetsUrl: '', sheetsToken: ''
+};
+const DEMO_HOME = { lat: 33.7946, lng: -84.3513, src: 'demo', label: 'Demo start point (Morningside)' };
+const KNOWN_GEO = { '650 ponce de leon ave ne atlanta ga 30308': { lat: 33.773430, lng: -84.365692, src: 'US Census', label: '650 PONCE DE LEON AVE NE, ATLANTA, GA, 30308' } };
+const newData = () => ({ bookings: [], routes: {}, headers: null, lastSync: null, lastImport: null, seq: 0 });
+let state = { v: 1, settings: Object.assign({}, DEFAULTS), dataset: 'real', data: { real: newData(), demo: null }, geo: {} };
+const ui = { tab: 'dash', routeDate: '', sheet: null, driver: false, filters: { status: '', pay: '', type: '', date: '' }, search: '', busy: '', toast: null,
+  recs: null, recSel: {}, recDate: {}, open: {}, saveOk: true, storage: true, justDone: null, compare: null, online: null, syncErr: '', importPreview: null, confirm: null, tilesOk: null };
+const undoStack = [];
+
+class UserError extends Error {}
+const S = () => state.settings;
+const D = () => state.data[state.dataset];
+const bookings = () => D().bookings;
+const byId = id => bookings().find(b => b.id === id);
+const today = () => C.todayISO(S().timeZone);
+const seasonDates = () => C.dateRange(S().seasonStart, S().seasonEnd);
+const isDemo = () => state.dataset === 'demo';
+const price = b => C.finalPrice(b, S());
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      if (s && s.v === 1) { state = s; state.settings = Object.assign({}, DEFAULTS, s.settings); if (!state.data.real) state.data.real = newData(); if (!state.geo) state.geo = {}; }
+    }
+  } catch (e) { ui.storage = false; }
+  if (state.dataset === 'demo' && !state.data.demo) state.dataset = 'real';
+}
+let saveTimer = null;
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 60); }
+function saveNow() {
+  clearTimeout(saveTimer);
+  try { const json = JSON.stringify(state); localStorage.setItem(STORE_KEY, json); ui.saveOk = localStorage.getItem(STORE_KEY).length === json.length; ui.storage = true; }
+  catch (e) { ui.saveOk = false; }
+  if (!ui.saveOk && typeof renderSaveBanner === 'function') renderSaveBanner();
+}
+function pushUndo(label) { undoStack.push({ label, dataset: state.dataset, snap: JSON.stringify(D()) }); if (undoStack.length > 15) undoStack.shift(); }
+function undo() {
+  const u = undoStack.pop(); if (!u || u.dataset !== state.dataset) return null;
+  state.data[state.dataset] = JSON.parse(u.snap); saveNow(); return u.label;
+}
+function newId() { const d = D(); d.seq = (d.seq || 0) + 1; return 'b' + d.seq + Math.random().toString(36).slice(2, 6); }
+
+/* ---------- network helpers ---------- */
+const Net = {
+  async json(url, opts, ms) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 12000);
+    try { const r = await fetch(url, Object.assign({ signal: ac.signal }, opts || {})); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+    finally { clearTimeout(t); }
+  },
+  jsonp(url, ms) {
+    return new Promise((res, rej) => {
+      const cb = '__jsonp' + Date.now() + Math.floor(Math.random() * 1e6), el = document.createElement('script');
+      const done = (f, v) => { clearTimeout(t); window[cb] = () => {}; el.remove(); f(v); };
+      const t = setTimeout(() => done(rej, new Error('timeout')), ms || 10000);
+      window[cb] = d => done(res, d); el.onerror = () => done(rej, new Error('blocked'));
+      el.src = url + '&callback=' + cb; document.head.appendChild(el);
+    });
+  }
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- geocoding provider: US Census Geocoder (free, no key), then Photon (OpenStreetMap) ---------- */
+const Geo = {
+  key: a => C.normAddr(a),
+  cached(a) { const k = Geo.key(a); const g = state.geo[k] || KNOWN_GEO[k]; return g && !g.failed ? g : null; },
+  failed(a) { const g = state.geo[Geo.key(a)]; return !!(g && g.failed); },
+  async lookup(address, force) {
+    const k = Geo.key(address); if (!k) return null;
+    const hit = Geo.cached(address); if (hit) return hit;
+    if (Geo.failed(address) && !force) return null;
+    let q = address.trim(); if (!/\b(ga|georgia)\b/i.test(q) && !/\b\d{5}\b/.test(q)) q += ', Atlanta, GA';
+    let out = null, netFails = 0;
+    try {
+      const d = await Net.jsonp('https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=' + enc(q) + '&benchmark=Public_AR_Current&format=jsonp');
+      const m = d && d.result && d.result.addressMatches && d.result.addressMatches[0];
+      if (m) out = { lat: m.coordinates.y, lng: m.coordinates.x, src: 'US Census', label: m.matchedAddress };
+    } catch (e) { netFails++; }
+    if (!out) {
+      try {
+        const d = await Net.json('https://photon.komoot.io/api?q=' + enc(q) + '&limit=1&lat=33.79&lon=-84.36', null, 9000);
+        const f = d && d.features && d.features[0];
+        if (f) {
+          const lng = f.geometry.coordinates[0], lat = f.geometry.coordinates[1], p = f.properties || {};
+          if (C.haversine({ lat, lng }, { lat: 33.79, lng: -84.36 }) < 80000)
+            out = { lat, lng, src: 'Photon (OpenStreetMap)', label: [p.housenumber, p.street || p.name, p.city].filter(Boolean).join(' '), approx: !p.housenumber };
+        }
+      } catch (e) { netFails++; }
+    }
+    if (out) state.geo[k] = out; else if (netFails < 2) state.geo[k] = { failed: true, at: Date.now() };
+    save();
+    return out ? out : (netFails === 2 ? { offline: true } : null);
+  }
+};
+async function locateBookings(list, onProgress) {
+  const need = list.filter(b => !b.geo); let n = 0, offline = false;
+  for (const b of need) {
+    if (onProgress) onProgress(++n, need.length);
+    const hit = Geo.cached(b.address);
+    const g = hit || (offline ? null : await Geo.lookup(b.address));
+    if (g && g.offline) { offline = true; b.geoFail = 'offline'; continue; }
+    if (g) { b.geo = { lat: g.lat, lng: g.lng, src: g.src, label: g.label, approx: !!g.approx }; delete b.geoFail; }
+    else b.geoFail = offline ? 'offline' : 'notfound';
+    if (!hit) await sleep(250);
+  }
+  save(); return { offline };
+}
+function sitePointSync(kind) {
+  const addr = kind === 'home' ? S().homeAddress : S().disposalAddress;
+  const g = addr ? Geo.cached(addr) : null;
+  if (g) return g;
+  if (isDemo() && kind === 'home' && !addr) return DEMO_HOME;
+  return null;
+}
+async function sitePoint(kind) {
+  const g = sitePointSync(kind); if (g) return g;
+  const addr = kind === 'home' ? S().homeAddress : S().disposalAddress; if (!addr) return null;
+  const r = await Geo.lookup(addr, true); return r && !r.offline ? r : null;
+}
+
+/* ---------- road routing provider: OSRM-compatible server (road distances and free-flow times, no live traffic) ---------- */
+const Road = {
+  bases() { const b = (S().osrmUrl || '').trim().replace(/\/+$/, ''); return [b, 'https://router.project-osrm.org', 'https://routing.openstreetmap.de/routed-car'].filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 2); },
+  coords: pts => pts.map(p => (+p.lng).toFixed(6) + ',' + (+p.lat).toFixed(6)).join(';'),
+  async table(pts) {
+    if (pts.length > 100) throw new Error('too many points for one request');
+    let last;
+    for (const base of Road.bases()) {
+      try {
+        const d = await Net.json(base + '/table/v1/driving/' + Road.coords(pts) + '?annotations=duration,distance', null, 15000);
+        if (d.code !== 'Ok' || !d.durations) throw new Error(d.code || 'bad response');
+        let holes = 0; const n = pts.length, T = [], Dm = [];
+        for (let i = 0; i < n; i++) { T.push([]); Dm.push([]); for (let j = 0; j < n; j++) {
+          let t = d.durations[i][j], m = d.distances ? d.distances[i][j] : null;
+          if (t == null || m == null) { const a = C.approxLeg(pts[i], pts[j]); if (t == null) { t = a.sec; holes++; } if (m == null) m = a.m; }
+          T[i].push(Math.round(t)); Dm[i].push(Math.round(m));
+        } }
+        ui.online = true; return { T, D: Dm, src: base.replace(/^https?:\/\//, '').split('/')[0], holes };
+      } catch (e) { last = e; }
+    }
+    ui.online = false; throw last || new Error('routing unavailable');
+  },
+  async route(pts) {
+    let last;
+    for (const base of Road.bases()) {
+      try {
+        const d = await Net.json(base + '/route/v1/driving/' + Road.coords(pts) + '?overview=full&geometries=polyline', null, 15000);
+        if (d.code !== 'Ok' || !d.routes || !d.routes[0]) throw new Error(d.code || 'bad response');
+        return { geometry: d.routes[0].geometry };
+      } catch (e) { last = e; }
+    }
+    throw last || new Error('routing unavailable');
+  }
+};
+
+/* ---------- Google Sheets provider: talks to the owner's private Apps Script web app (see apps-script/Code.gs) ---------- */
+const Sheets = {
+  ready: () => !!(S().sheetsUrl && S().sheetsToken),
+  async call(body) {
+    // text/plain keeps this a "simple" request, which Apps Script web apps accept cross-origin
+    const d = await Net.json(S().sheetsUrl.trim(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ token: S().sheetsToken }, body)) }, 25000);
+    if (!d || !d.ok) throw new UserError('Google Sheets said: ' + ((d && d.error) || 'unknown error'));
+    return d;
+  },
+  async pull() { const d = await Sheets.call({ action: 'list' }); return importRows([d.headers].concat(d.rows), 'sheet'); },
+  async push() {
+    const dirty = bookings().filter(b => b.src === 'sheet' && b.dirty && Object.keys(b.dirty).some(f => ['confirmedDate', 'status', 'paid', 'notes', 'priceOverride'].includes(f)));
+    if (!dirty.length) return { updated: 0, notFound: [] };
+    const updates = dirty.map(b => {
+      const set = {};
+      if (b.dirty.confirmedDate) set.confirmedDate = b.confirmedDate || '';
+      if (b.dirty.status) set.status = b.status;
+      if (b.dirty.paid) set.paid = !!b.paid;
+      if (b.dirty.notes) set.notes = b.notes || '';
+      if (b.dirty.priceOverride) set.priceOverride = b.priceOverride == null ? '' : b.priceOverride;
+      return { id: b.id, timestamp: b.timestamp, phone: C.digits(b.phone), name: b.name, set };
+    });
+    const d = await Sheets.call({ action: 'update', updates });
+    const missing = new Set(d.notFound || []);
+    for (const b of dirty) if (!missing.has(b.id)) for (const f of ['confirmedDate', 'status', 'paid', 'notes', 'priceOverride']) delete b.dirty[f];
+    save(); return { updated: d.updated || 0, notFound: d.notFound || [] };
+  },
+  async sync() {
+    const pushed = await Sheets.push();          // send app changes first so the pull can't overwrite them
+    const pulled = await Sheets.pull();
+    D().lastSync = Date.now(); ui.syncErr = ''; save();
+    return { pushed, pulled };
+  }
+};
+let pushTimer = null;
+function autoPush() {       // background write-back after status changes; failures are shown, never hidden
+  if (!Sheets.ready() || isDemo()) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(async () => { try { await Sheets.push(); D().lastSync = Date.now(); ui.syncErr = ''; } catch (e) { ui.syncErr = 'Not yet written to Google Sheets (will retry on Refresh).'; } if (typeof render === 'function') render(); }, 2500);
+}
+const pendingSync = () => bookings().filter(b => b.src === 'sheet' && b.dirty && Object.keys(b.dirty).length).length;
+
+/* ---------- import / export ---------- */
+function previewRows(rows) {
+  if (!rows.length) throw new UserError('That file has no rows.');
+  const { map, missing } = C.mapHeaders(rows[0]);
+  if (!('name' in map) || !('address' in map)) throw new UserError('Couldn’t find the name and address columns. The first row must be the sheet’s header row.');
+  const parsed = rows.slice(1).map(r => C.rowToBooking(r, map, S().seasonStart)).filter(Boolean);
+  const known = new Set(bookings().map(b => b.key));
+  return { headers: rows[0], map, missing, parsed, fresh: parsed.filter(p => !known.has(p.key)).length };
+}
+function importRows(rows, src) {
+  const pv = previewRows(rows);
+  const res = C.mergeImport(bookings(), pv.parsed, newId);
+  D().bookings = res.bookings; D().headers = pv.headers; D().lastImport = Date.now();
+  for (const b of res.bookings) { if (!b.dirty) b.dirty = {}; if (!b.geo) { const g = Geo.cached(b.address); if (g) b.geo = { lat: g.lat, lng: g.lng, src: g.src, label: g.label, approx: !!g.approx }; } }
+  for (const d of Object.keys(D().routes)) reflow(d);
+  save(); return res;
+}
+const exportCSV = () => C.bookingsToCSV(bookings(), D().headers, S());
+
+/* ---------- booking edits (every status change is undoable) ---------- */
+function touch(b, f) { if (!b.dirty) b.dirty = {}; b.dirty[f] = true; }
+function setDate(b, date) {
+  const old = b.confirmedDate; if (old === date) return;
+  b.confirmedDate = date || ''; touch(b, 'confirmedDate');
+  if (b.status === 'Pending' && date) { b.status = 'Scheduled'; touch(b, 'status'); }
+  if (b.status === 'Scheduled' && !date) { b.status = 'Pending'; touch(b, 'status'); }
+  if (old) reflow(old); if (date) reflow(date); ui.recs = null; save(); autoPush();
+}
+function setStatus(b, status) {
+  if (b.status === status) return;
+  pushUndo(b.name + ' → ' + status);
+  b.status = status; touch(b, 'status');
+  const r = b.confirmedDate ? D().routes[b.confirmedDate] : null;
+  if (status === 'Completed') {
+    b.completedAt = Date.now();
+    if (r) { r.done.push({ type: 'pickup', id: b.id, at: C.nowMin(S().timeZone) }); if (r.started) { r.load = (r.load || 0) + C.treeSpaces(b, S()); r.lastKey = b.id; r.originKey = b.id; } }
+  } else if (r) r.done = r.done.filter(x => x.id !== b.id);
+  if (b.confirmedDate) reflow(b.confirmedDate);
+  ui.recs = null; save(); autoPush();
+}
+function setPaid(b, paid) { pushUndo(b.name + (paid ? ' paid' : ' unpaid')); b.paid = !!paid; b.paidAt = paid ? Date.now() : null; touch(b, 'paid'); save(); autoPush(); }
+function addBooking(f) {
+  const b = { id: newId(), src: 'app', dirty: {}, geo: null, timestamp: '', name: f.name, phone: f.phone, address: f.address, service: f.service, oversized: !!f.oversized,
+    preferredDate: f.date || '', preferredRaw: '', payMethod: f.payMethod || '', instructions: f.instructions || '', confirmedDate: f.date || '', status: f.date ? 'Scheduled' : 'Pending',
+    paid: false, notes: '', priceOverride: null, sheetPrice: null };
+  b.key = C.bookingKey('', b.phone, b.name + '|' + b.id, b.address);
+  const g = Geo.cached(b.address); if (g) b.geo = { lat: g.lat, lng: g.lng, src: g.src, label: g.label };
+  bookings().push(b); ui.recs = null; save(); return b;
+}
+
+/* ---------- stats ---------- */
+function stats() {
+  const all = bookings(), live = all.filter(b => b.status !== 'Cancelled'), t = today(), sum = a => a.reduce((x, b) => x + price(b), 0);
+  const todays = live.filter(b => b.confirmedDate === t);
+  return { total: all.length, pending: live.filter(b => b.status === 'Pending').length, confirmed: live.filter(b => b.confirmedDate && b.status !== 'Pending').length,
+    today: todays.length, todayDone: todays.filter(b => b.status === 'Completed').length,
+    completed: live.filter(b => b.status === 'Completed').length, remaining: live.filter(b => b.status === 'Scheduled').length,
+    expected: sum(live), collected: sum(live.filter(b => b.paid)), outstanding: sum(live.filter(b => b.status === 'Completed' && !b.paid)),
+    outdoor: live.filter(b => b.service !== 'indoor').length, indoor: live.filter(b => b.service === 'indoor').length, cancelled: all.length - live.length };
+}
+function dayStats(date) {
+  const list = bookings().filter(b => b.confirmedDate === date && b.status !== 'Cancelled' && b.status !== 'Pending');
+  return { count: list.length, done: list.filter(b => b.status === 'Completed').length, revenue: list.reduce((a, b) => a + price(b), 0), trees: list.reduce((a, b) => a + C.treeSpaces(b, S()), 0) };
+}
+
+/* ---------- route planning ---------- */
+function getRoute(date, create) {
+  const R = D().routes;
+  if (!R[date] && create) R[date] = { date, order: [], plan: null, done: [], skipped: [], load: 0, started: false, confirmed: false, finished: false };
+  return R[date];
+}
+function eligible(date) {
+  const r = getRoute(date), sk = new Set(r ? r.skipped : []);
+  return bookings().filter(b => b.confirmedDate === date && b.status === 'Scheduled' && !sk.has(b.id));
+}
+function ptOf(r, key) {
+  if (key === 'home') return sitePointSync('home');
+  if (key === 'dump') return sitePointSync('dump');
+  if (key === 'cur') return r.cur || null;
+  const b = byId(key); return b && b.geo ? b.geo : null;
+}
+const samePt = (a, b) => a && b && Math.abs(a[0] - b.lat) < 1e-6 && Math.abs(a[1] - b.lng) < 1e-6;
+/* Build the matrix for `keys` from the day's cached road matrix; any pair not cached is estimated (and flagged). */
+function matrixFor(r, keys, pts) {
+  const mx = r.mx, n = keys.length, T = [], Dm = []; let missing = 0;
+  const at = keys.map(k => { if (!mx) return -1; const i = mx.keys.indexOf(k); return i >= 0 && samePt(mx.pts[i], pts[k]) ? i : -1; });
+  for (let i = 0; i < n; i++) { T.push([]); Dm.push([]); for (let j = 0; j < n; j++) {
+    if (i === j) { T[i].push(0); Dm[i].push(0); }
+    else if (at[i] >= 0 && at[j] >= 0) { T[i].push(mx.T[at[i]][at[j]]); Dm[i].push(mx.D[at[i]][at[j]]); }
+    else { const a = C.approxLeg(pts[keys[i]], pts[keys[j]]); T[i].push(a.sec); Dm[i].push(a.m); missing++; }
+  } }
+  return { T, D: Dm, approx: missing > 0 || !mx || mx.src === 'approx', missing, src: mx ? mx.src : 'approx' };
+}
+/* Synchronous core: plan the day from whatever travel data is cached. mode: optimize | refine | keep (keep = preserve order). */
+function computeRoute(date, mode) {
+  const s = S(), r = getRoute(date, true);
+  const home = sitePointSync('home'), dump = sitePointSync('dump');
+  if (!home) throw new UserError(s.homeAddress ? 'Your start address couldn’t be located. Check it in Settings.' : 'Add your start address in Settings first.');
+  if (!dump) throw new UserError('The disposal address couldn’t be located. Check it in Settings.');
+  const elig = eligible(date), located = elig.filter(b => b.geo), byKey = new Map(located.map(b => [b.id, b]));
+  let originKey = r.originKey || 'home';
+  if (!ptOf(r, originKey)) originKey = 'home';
+  let custs;
+  if (mode === 'keep') custs = r.order.filter(id => byKey.has(id)).map(id => byKey.get(id));
+  else custs = located;
+  const keys = [originKey, 'dump', 'home'].concat(custs.map(b => b.id)).filter((k, i, a) => a.indexOf(k) === i);
+  const pts = {}; keys.forEach(k => { pts[k] = ptOf(r, k); });
+  const mx = matrixFor(r, keys, pts), ix = k => keys.indexOf(k);
+  const cap = Math.max(1, +s.capacity || 1);
+  const P = { T: mx.T, D: mx.D, start: ix(originKey), depot: ix('dump'), home: s.returnHome ? ix('home') : -1, cap, load0: Math.max(0, r.load || 0), dumpSec: (+s.disposalMin || 0) * 60,
+    demand: keys.map(k => byKey.has(k) ? C.treeSpaces(byKey.get(k), s) : 0), service: keys.map(k => byKey.has(k) ? C.serviceMinutes(byKey.get(k), s) : 0), xy: keys.map(k => pts[k]) };
+  const nodes = custs.map(b => ix(b.id));
+  let res, note = '';
+  if (mode === 'keep') { const e = C.makeEvaluator(P).evalOrder(nodes, true); res = { order: nodes, cost: e.cost, cuts: e.cuts, preDump: e.preDump, candidates: r.candidates || [] }; }
+  else {
+    const curNodes = r.order.filter(id => byKey.has(id)).map(ix), sameSet = curNodes.length === nodes.length && nodes.length > 0;
+    res = C.optimize(P, { customers: nodes, timeMs: mode === 'refine' ? 2500 : 1200, seed: mode === 'refine' ? (Date.now() % 1e6) + 1 : 12345, initial: sameSet ? curNodes : null });
+    if (mode === 'refine' && sameSet) {
+      const cur = C.makeEvaluator(P).evalOrder(curNodes, true);
+      if (res.cost >= cur.cost - 1) { res = Object.assign(res, { order: curNodes, cost: cur.cost, cuts: cur.cuts, preDump: cur.preDump }); note = 'same'; }
+    }
+  }
+  const startMin = r.started ? C.nowMin(s.timeZone) : C.parseHM(r.startTime || s.startTime);
+  const plan = C.buildPlan(P, res.order, res, startMin);
+  const errs = C.validatePlan(P, nodes, plan);
+  if (errs.length) throw new Error('Route failed its safety check (' + errs[0] + '). Nothing was changed.');
+  plan.stops.forEach(st => { st.key = keys[st.node]; if (st.type === 'pickup') st.id = keys[st.node]; delete st.node; });
+  if (mode !== 'keep' && r.plan && r.order.length) r.prev = { order: r.order.slice(), totals: r.plan.totals, approx: r.approx };
+  r.order = res.order.map(n => keys[n]); r.plan = plan; r.approx = mx.approx; r.src = mx.approx ? 'approx' : mx.src; r.originKey = originKey;
+  r.unlocated = elig.filter(b => !b.geo).map(b => b.id); r.candidates = res.candidates; r.plannedAt = Date.now();
+  r.oversize = custs.some(b => C.treeSpaces(b, s) > cap);
+  if (mode !== 'keep') { r.confirmed = false; r.finished = false; }
+  r.geomSeq = [originKey].concat(plan.stops.map(st => st.key)).join('>');
+  if (r.geomFor !== r.geomSeq) r.geom = null;
+  save(); return { route: r, note };
+}
+/* Re-time the day after any change, keeping the stop order. Never touches the network. */
+function reflow(date) { const r = getRoute(date); if (!r || !r.plan) return; try { computeRoute(date, 'keep'); } catch (e) { r.plan = null; } }
+function getGPS() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej(new UserError('This browser doesn’t share location.'));
+    navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude }), () => rej(new UserError('Location wasn’t available. Allow location for this site, or pick a different starting point.')), { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+  });
+}
+/* Full planning: locate addresses, fetch road travel times, optimize, fetch the road geometry for the map. */
+async function planRoute(date, opts) {
+  opts = opts || {}; const mode = opts.mode || 'optimize', r = getRoute(date, true), setBusy = opts.busy || (() => {});
+  setBusy('Locating addresses…');
+  const home = await sitePoint('home'), dump = await sitePoint('dump');
+  if (!home || !dump) computeRoute(date, mode);                 // throws the right message
+  const elig = eligible(date);
+  await locateBookings(elig, (i, n) => setBusy('Locating addresses… ' + i + ' of ' + n));
+  if (opts.origin === 'gps') { setBusy('Getting your location…'); r.cur = await getGPS(); r.originKey = 'cur'; }
+  else if (opts.origin === 'home' || opts.origin === 'dump') r.originKey = opts.origin;
+  else if (opts.origin === 'last' || r.started) r.originKey = r.lastKey && ptOf(r, r.lastKey) ? r.lastKey : 'home';
+  else r.originKey = 'home';
+  const keys = [r.originKey, 'dump', 'home'].concat(elig.filter(b => b.geo).map(b => b.id)).filter((k, i, a) => a.indexOf(k) === i);
+  const pts = {}; keys.forEach(k => { pts[k] = ptOf(r, k); });
+  if (matrixFor(r, keys, pts).approx) {
+    setBusy('Getting road travel times…');
+    try { const t = await Road.table(keys.map(k => pts[k])); r.mx = { keys, pts: keys.map(k => [pts[k].lat, pts[k].lng]), T: t.T, D: t.D, src: t.src }; }
+    catch (e) { if (!r.mx || r.mx.src === 'approx') { const a = C.approxMatrix(keys.map(k => pts[k])); r.mx = { keys, pts: keys.map(k => [pts[k].lat, pts[k].lng]), T: a.T, D: a.D, src: 'approx' }; } }
+  }
+  setBusy(mode === 'refine' ? 'Searching for a faster route…' : 'Optimizing…'); await sleep(30);
+  const out = computeRoute(date, mode);
+  await fetchGeometry(date, setBusy);
+  return out;
+}
+async function fetchGeometry(date, setBusy) {
+  const r = getRoute(date); if (!r || !r.plan || r.approx || r.geomFor === r.geomSeq || !r.plan.stops.length) return false;
+  if (setBusy) setBusy('Drawing the route on roads…');
+  const seq = r.geomSeq.split('>'), pts = seq.map(k => ptOf(r, k));
+  if (pts.some(p => !p) || pts.length < 2) return false;
+  try { const g = await Road.route(pts); if (r.geomSeq === seq.join('>')) { r.geom = g.geometry; r.geomFor = r.geomSeq; save(); return true; } } catch (e) { }
+  return false;
+}
+function unrouted(date) { const r = getRoute(date); if (!r || !r.plan) return []; const on = new Set(r.order); return eligible(date).filter(b => b.geo && !on.has(b.id)); }
+function moveStop(date, id, dir) {
+  const r = getRoute(date), seq = r.plan.stops.filter(s => s.type === 'pickup').map(s => s.id), i = seq.indexOf(id), j = i + dir;
+  if (i < 0 || j < 0 || j >= seq.length) return;
+  pushUndo('Move stop'); [seq[i], seq[j]] = [seq[j], seq[i]];
+  r.order = seq.concat(r.order.filter(x => !seq.includes(x))); r.confirmed = false; r.manual = true; computeRoute(date, 'keep');
+}
+
+/* ---------- driver actions ---------- */
+function startRoute(date) { const r = getRoute(date); pushUndo('Start route'); r.started = true; r.startedAt = Date.now(); r.finished = false; if (!r.lastKey) r.originKey = 'home'; computeRoute(date, 'keep'); }
+function completeStop(id) { const b = byId(id); if (b) setStatus(b, 'Completed'); }
+function unload(date) { const r = getRoute(date); pushUndo('Unloaded at disposal'); r.load = 0; r.lastKey = 'dump'; r.originKey = 'dump'; r.done.push({ type: 'disposal', at: C.nowMin(S().timeZone) }); computeRoute(date, 'keep'); }
+function skipStop(date, id) { const r = getRoute(date); pushUndo('Skip stop'); if (!r.skipped.includes(id)) r.skipped.push(id); reflow(date); save(); }
+function restoreStop(date, id) { const r = getRoute(date); pushUndo('Restore stop'); r.skipped = r.skipped.filter(x => x !== id); if (!r.order.includes(id)) r.order.push(id); reflow(date); save(); }
+function setLoad(date, n) { const r = getRoute(date); pushUndo('Adjust truck load'); r.load = Math.max(0, n); reflow(date); save(); }
+function finishRoute(date) { const r = getRoute(date); pushUndo('Finish route'); r.finished = true; r.done.push({ type: 'home', at: C.nowMin(S().timeZone) }); save(); }
+/* ---------- scheduling recommendations ---------- */
+async function buildRecommendations(setBusy) {
+  const s = S(), live = bookings().filter(b => b.status === 'Pending' || b.status === 'Scheduled');
+  await locateBookings(live, (i, n) => setBusy && setBusy('Locating addresses… ' + i + ' of ' + n));
+  const home = await sitePoint('home'), dump = await sitePoint('dump');
+  if (!home) throw new UserError(s.homeAddress ? 'Your start address couldn’t be located. Check it in Settings.' : 'Add your start address in Settings first.');
+  if (!dump) throw new UserError('The disposal address couldn’t be located. Check it in Settings.');
+  if (setBusy) setBusy('Comparing days…'); await sleep(30);
+  const conv = b => ({ id: b.id, name: b.name, pt: b.geo ? { lat: b.geo.lat, lng: b.geo.lng } : null, demand: C.treeSpaces(b, s), serviceMin: C.serviceMinutes(b, s), preferred: b.preferredDate });
+  const days = {}; for (const b of live) if (b.status === 'Scheduled' && b.confirmedDate && b.geo) (days[b.confirmedDate] = days[b.confirmedDate] || []).push(conv(b));
+  const pending = live.filter(b => b.status === 'Pending').sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp))).map(conv);
+  ui.recs = C.recommend({ pending, days, dates: seasonDates(), home, dump, s, today: today() });
+  ui.recSel = {}; ui.recDate = {}; return ui.recs;
+}
+
+/* ---------- demo data (fictional customers, baked coordinates, never mixed with real bookings) ---------- */
+const DEMO_STREETS = [['N Morningside Dr NE', 33.7965, -84.3560, '30306'], ['E Rock Springs Rd NE', 33.7995, -84.3530, '30306'], ['Lenox Rd NE', 33.8030, -84.3520, '30306'], ['Wessyngton Rd NE', 33.7930, -84.3540, '30306'],
+  ['Cumberland Rd NE', 33.7915, -84.3585, '30306'], ['N Highland Ave NE', 33.7870, -84.3545, '30306'], ['Virginia Ave NE', 33.7820, -84.3585, '30306'], ['Los Angeles Ave NE', 33.7835, -84.3520, '30306'],
+  ['St Charles Ave NE', 33.7755, -84.3560, '30306'], ['The Prado NE', 33.7930, -84.3780, '30309'], ['Peachtree Cir NE', 33.7915, -84.3830, '30309'], ['Montgomery Ferry Dr NE', 33.7985, -84.3745, '30309'],
+  ['Johnson Rd NE', 33.7990, -84.3470, '30306'], ['Oakdale Rd NE', 33.7745, -84.3400, '30307'], ['Linwood Ave NE', 33.7725, -84.3530, '30306'], ['Lindridge Dr NE', 33.8120, -84.3560, '30324']];
+const DEMO_FIRST = ['Avery', 'Jordan', 'Riley', 'Casey', 'Morgan', 'Quinn', 'Rowan', 'Sage', 'Emery', 'Harper', 'Finley', 'Reese', 'Dakota', 'Hayden', 'Blair', 'Marlow'];
+const DEMO_LAST = ['Testwell', 'Samplesmith', 'Demoson', 'Placeholder', 'Mockford', 'Fakely', 'Exampleton', 'Trialman', 'Dummett', 'Specimen'];
+function makeDemo(kind) {
+  const r = C.rng(kind === 'season' ? 42 : 99), d = newData(), dates = seasonDates(), t = today();
+  const n = kind === 'season' ? 30 : +kind, firstOpen = dates.find(x => x >= t) || dates[0];
+  for (let i = 0; i < n; i++) {
+    const st = DEMO_STREETS[Math.floor(r() * DEMO_STREETS.length)], indoor = r() < 0.22, big = r() < 0.12;
+    const b = { id: 'd' + (i + 1), src: 'demo', dirty: {}, timestamp: '12/' + (10 + (i % 15)) + '/2026 ' + (8 + (i % 10)) + ':' + String(10 + i).slice(-2) + ':00',
+      name: DEMO_FIRST[i % DEMO_FIRST.length] + ' ' + DEMO_LAST[(i * 7) % DEMO_LAST.length], phone: '(404) 555-01' + String(i % 100).padStart(2, '0'),
+      address: (100 + Math.floor(r() * 1400)) + ' ' + st[0] + ', Atlanta, GA ' + st[3] + ' (demo)', service: indoor ? 'indoor' : 'outdoor', oversized: big,
+      payMethod: r() < 0.6 ? 'Venmo' : 'Cash', instructions: r() < 0.3 ? ['Tree is by the curb.', 'Side gate is unlocked.', 'Please text when you arrive.', 'Stand stays, tree goes.'][Math.floor(r() * 4)] : '',
+      notes: '', priceOverride: r() < 0.08 ? 45 : null, sheetPrice: null, paid: false, status: 'Pending', confirmedDate: '', preferredRaw: '',
+      geo: { lat: st[1] + (r() - 0.5) * 0.006, lng: st[2] + (r() - 0.5) * 0.007, src: 'demo', label: 'Demo coordinates' } };
+    if (kind === 'season') {
+      b.preferredDate = dates[Math.floor(r() * dates.length)];
+      const roll = r();
+      if (i < 3) { b.confirmedDate = firstOpen; b.status = 'Completed'; b.paid = i < 2; b.completedAt = 1; d.bookings.push(Object.assign(b, { key: C.bookingKey(b.timestamp, b.phone, b.name, b.address) })); continue; }
+      if (i === 5) b.address = d.bookings[4].address, b.phone = d.bookings[4].phone, b.geo = Object.assign({}, d.bookings[4].geo);     // a duplicate request
+      if (i === 9) { b.address = '99999 Nowhere Blvd, Atlanta, GA (demo invalid address)'; b.geo = null; b.geoFail = 'notfound'; }
+      if (i === 9) { /* stays pending: shows how an unlocatable address is handled */ }
+      else if (roll < 0.62) { b.confirmedDate = r() < 0.5 ? firstOpen : b.preferredDate; b.status = 'Scheduled'; if (b.confirmedDate < t) { b.status = 'Completed'; b.paid = r() < 0.8; } }
+      else if (roll < 0.68) { b.status = 'Cancelled'; b.confirmedDate = b.preferredDate; }
+    } else { b.preferredDate = firstOpen; b.confirmedDate = firstOpen; b.status = 'Scheduled'; b.oversized = false; b.priceOverride = null; }
+    b.key = C.bookingKey(b.timestamp, b.phone, b.name, b.address);
+    d.bookings.push(b);
+  }
+  d.seq = n; return d;
+}
+function enterDemo(kind) { state.data.demo = makeDemo(kind); state.dataset = 'demo'; undoStack.length = 0; ui.recs = null; ui.driver = false; ui.sheet = null; saveNow(); }
+function exitDemo() { state.dataset = 'real'; state.data.demo = null; undoStack.length = 0; ui.recs = null; ui.driver = false; ui.sheet = null; saveNow(); }
+
+/* app-ui.js — rendering, map, events. Reads/writes state only through app-data.js. */
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ICON = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a4 4 0 000-8H9a4 4 0 010-8h7"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', nav: '<path d="M3 11l18-8-8 18-2-8-8-2z"/>',
+  msg: '<path d="M21 12a8 8 0 01-11.5 7.2L4 21l1.6-5A8 8 0 1121 12z"/>', check: '<path d="M5 12l5 5 9-10"/>', refresh: '<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
+  truck: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>', locate: '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'
+};
+const ic = n => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[n] + '</svg>';
+const TABS = [['dash', 'Dashboard', 'home'], ['book', 'Bookings', 'list'], ['sched', 'Schedule', 'cal'], ['routes', 'Routes', 'route'], ['set', 'Settings', 'gear']];
+const F = { d: (m) => C.fmtDist(m, S().units), t: C.fmtTime, dur: C.fmtDur, date: C.fmtDate, $: C.money };
+const clock = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+const siteAddr = k => k === 'dump' ? S().disposalAddress : (S().homeAddress || (isDemo() ? DEMO_HOME.label : 'Start address not set'));
+
+/* ---------- small pieces ---------- */
+function toast(msg, withUndo) {
+  ui.toast = { msg, withUndo }; const el = $('#toast');
+  el.innerHTML = '<div class="t" role="status"><span>' + esc(msg) + '</span>' + (withUndo && undoStack.length ? '<button data-act="undo">Undo</button>' : '') + '</div>';
+  clearTimeout(toast.t); toast.t = setTimeout(() => { el.innerHTML = ''; }, withUndo ? 6000 : 3800);
+}
+function setBusy(msg) { ui.busy = msg || ''; const el = $('#busy'); el.hidden = !ui.busy; el.querySelector('span').textContent = ui.busy; }
+async function run(label, fn) {
+  setBusy(label);
+  try { await fn(setBusy); }
+  catch (e) { toast(e instanceof UserError ? e.message : 'That didn’t work: ' + (e && e.message ? e.message : e)); }
+  finally { setBusy(''); render(); }
+}
+const statusPill = b => '<span class="pill ' + ({ Pending: 'orange', Scheduled: 'blue', Completed: 'green', Cancelled: 'red' }[b.status] || '') + '">' + esc(b.status) + '</span>';
+const payPill = b => b.paid ? '<span class="pill green">Paid</span>' : '<span class="pill">Unpaid</span>';
+const typePills = b => '<span class="pill">' + (b.service === 'indoor' ? 'Indoor removal' : 'Outdoor pickup') + '</span>' + (b.oversized ? '<span class="pill orange">Over 9 ft</span>' : '');
+const navLink = (addr, label, cls) => '<a class="btn ' + (cls || '') + '" href="' + esc(C.navStop(addr, S().navApp)) + '" target="_blank" rel="noopener">' + ic('nav') + esc(label || 'Navigate') + '</a>';
+const smsBtn = (b, label, cls, body) => { const u = C.smsLink(b.phone, body); return u ? '<a class="btn ' + (cls || '') + '" href="' + esc(u) + '">' + ic('msg') + esc(label || 'Text Customer') + '</a>' : '<button class="btn ' + (cls || '') + '" disabled>No phone number</button>'; };
+function dateOptions(sel, noneLabel) {
+  return (noneLabel ? '<option value="">' + esc(noneLabel) + '</option>' : '') + seasonDates().map(d => '<option value="' + d + '"' + (d === sel ? ' selected' : '') + '>' + F.date(d) + '</option>').join('');
+}
+function banners() {
+  let h = '';
+  if (!ui.saveOk) h += '<div class="banner bad"><span><b>Not saved.</b> This browser is blocking storage, so changes will be lost when you close the app. Use Settings → Back up now.</span></div>';
+  if (isDemo()) h += '<div class="banner warn"><span><b>Demo data.</b> Fictional customers and made-up addresses. Your real bookings are untouched.</span><button class="btn sm" data-act="exitDemo">Exit demo</button></div>';
+  if (ui.syncErr) h += '<div class="banner warn"><span>' + esc(ui.syncErr) + '</span></div>';
+  return h;
+}
+function renderSaveBanner() { render(); }
+function defaultRouteDate() {
+  const t = today(), ds = seasonDates();
+  if (ds.includes(t)) return t;
+  return ds.find(d => d >= t && dayStats(d).count) || ds.find(d => dayStats(d).count) || ds[0];
+}
+
+/* ---------- Dashboard ---------- */
+function vDash() {
+  const st = stats(), t = today(), s = S(), inSeason = seasonDates().includes(t);
+  const rd = inSeason ? t : defaultRouteDate(), r = getRoute(rd), going = r && r.started && !r.finished && r.plan && r.plan.stops.length;
+  const sync = isDemo() ? 'Demo mode' : Sheets.ready() ? (pendingSync() ? pendingSync() + ' change' + (pendingSync() > 1 ? 's' : '') + ' not yet in the sheet' : D().lastSync ? 'Sheet synced ' + clock(D().lastSync) : 'Sheet connected, not synced yet') : (D().lastImport ? 'CSV imported ' + clock(D().lastImport) : 'No bookings loaded yet');
+  const cell = (n, l) => '<div class="stat"><b>' + n + '</b><span>' + l + '</span></div>';
+  let h = '<div class="top"><div><div class="eyebrow">' + F.date(t, true) + '</div><h1>Tree Pickup</h1></div><span class="pill">' + esc(sync) + '</span></div>' + banners();
+  if (!s.homeAddress && !isDemo()) h += '<div class="card col"><b>Where do you start each day?</b><div class="field"><label for="homeFirst">Start address</label><input id="homeFirst" data-set="homeAddress" autocomplete="street-address" placeholder="Street, city, state"></div><div class="hint">Stored on this device only. It isn’t part of the app’s code.</div></div>';
+  if (!st.total && !isDemo()) h += '<div class="card col"><b>No bookings yet</b><span class="muted small">Import your Google Sheet, or look around with fictional customers first.</span><div class="grid2"><button class="btn primary" data-act="refresh">' + ic('refresh') + 'Load bookings</button><button class="btn" data-act="demo" data-kind="season">Try demo data</button></div></div>';
+  h += '<div class="card col"><div class="row"><div><div class="eyebrow">' + (inSeason ? 'Today' : 'Next pickup day') + ' · ' + F.date(rd) + '</div><div class="strong" style="font-size:19px">' + (inSeason ? st.today : dayStats(rd).count) + ' pickups · ' + (inSeason ? st.todayDone : dayStats(rd).done) + ' done</div></div><span class="price" style="font-size:19px">' + F.$(dayStats(rd).revenue) + '</span></div>'
+    + '<div class="grid2"><button class="btn primary" data-act="optToday">' + ic('route') + 'Optimize Today’s Route</button><button class="btn' + (going ? ' good' : '') + '" data-act="continue"' + (going ? '' : ' disabled') + '>' + ic('truck') + 'Continue Current Route</button>'
+    + '<button class="btn" data-act="refresh">' + ic('refresh') + 'Refresh Bookings</button><button class="btn" data-act="tab" data-tab="sched">' + ic('cal') + 'Schedule Customers' + (st.pending ? ' (' + st.pending + ')' : '') + '</button></div></div>';
+  h += '<h2>Bookings</h2><div class="stats">' + cell(st.total, 'Booking requests') + cell(st.pending, 'Pending') + cell(st.confirmed, 'Confirmed pickups') + cell(st.today, 'Scheduled today') + cell(st.completed, 'Completed') + cell(st.remaining, 'Remaining')
+    + cell(st.outdoor, 'Outdoor pickups') + cell(st.indoor, 'Indoor removals') + '</div>';
+  h += '<h2>Money</h2><div class="stats three">' + cell(F.$(st.expected), 'Expected revenue') + cell(F.$(st.collected), 'Payments collected') + cell(F.$(st.outstanding), 'Outstanding (picked up, unpaid)') + '</div>';
+  h += '<h2>Pickup calendar</h2>' + calendar(ui.routeDate, 'calDay');
+  return h;
+}
+function calendar(sel, act, strip) {
+  const t = today();
+  return '<div class="cal' + (strip ? ' strip' : '') + '">' + seasonDates().map(d => { const x = dayStats(d), p = d.split('-');
+    return '<button data-act="' + act + '" data-date="' + d + '" class="' + (d === t ? 'today ' : '') + (d === sel ? 'sel ' : '') + (x.count ? '' : 'zero') + '" aria-label="' + F.date(d) + ', ' + x.count + ' pickups"><span class="d">' + F.date(d).slice(0, 3) + ' ' + +p[2] + '</span><span class="n">' + x.count + '</span><span class="m">' + (x.count ? F.$(x.revenue) : '—') + '</span></button>'; }).join('') + '</div>';
+}
+
+/* ---------- Bookings ---------- */
+function filtered() {
+  const f = ui.filters, q = ui.search.trim().toLowerCase(), qd = C.digits(q);
+  return bookings().filter(b => {
+    if (f.status && b.status !== f.status) return false;
+    if (f.pay && (f.pay === 'Paid') !== !!b.paid) return false;
+    if (f.type && b.service !== f.type) return false;
+    if (f.date && b.confirmedDate !== f.date && !(b.status === 'Pending' && b.preferredDate === f.date)) return false;
+    if (q && !((b.name + ' ' + b.address + ' ' + (b.notes || '') + ' ' + (b.instructions || '')).toLowerCase().includes(q) || (qd.length >= 3 && C.digits(b.phone).includes(qd)))) return false;
+    return true;
+  }).sort((a, b) => (a.confirmedDate || a.preferredDate || '9').localeCompare(b.confirmedDate || b.preferredDate || '9') || a.name.localeCompare(b.name));
+}
+function bookingCard(b, dups) {
+  return '<button class="card bk" data-act="open" data-id="' + b.id + '"><div class="row"><span class="name">' + esc(b.name || 'No name') + '</span><span class="price">' + F.$(price(b)) + '</span></div>'
+    + '<div class="addr small">' + esc(b.address) + '</div><div class="pills">' + statusPill(b) + payPill(b) + typePills(b) + (b.payMethod ? '<span class="pill">' + esc(b.payMethod) + '</span>' : '')
+    + (dups.has(b.id) ? '<span class="pill orange">Possible duplicate</span>' : '') + (!b.geo && b.geoFail === 'notfound' ? '<span class="pill red">Address not found</span>' : '') + (b.src === 'app' ? '<span class="pill">Added in app</span>' : '') + '</div>'
+    + '<div class="small muted">Wants ' + (b.preferredDate ? F.date(b.preferredDate) : esc(b.preferredRaw || 'no date given')) + ' · Confirmed ' + (b.confirmedDate ? F.date(b.confirmedDate) : 'not yet') + ' · ' + esc(C.fmtPhone(b.phone)) + '</div>'
+    + (b.instructions ? '<div class="small">' + esc(b.instructions) + '</div>' : '') + '</button>';
+}
+function bookingList() { const list = filtered(), dups = C.findPossibleDuplicates(bookings()); return '<div class="small muted">' + list.length + ' of ' + bookings().length + ' bookings</div>' + (list.map(b => bookingCard(b, dups)).join('') || '<div class="card muted">Nothing matches these filters.</div>'); }
+function vBook() {
+  const f = ui.filters, chip = (g, v, l) => '<button class="chip" data-act="filter" data-g="' + g + '" data-v="' + v + '" aria-pressed="' + (f[g] === v) + '">' + l + '</button>';
+  return '<div class="top"><h1>Bookings</h1><button class="btn sm primary" data-act="addForm">' + ic('plus') + 'Add pickup</button></div>' + banners()
+    + '<input class="search" id="search" type="search" placeholder="Search name, address, phone" value="' + esc(ui.search) + '" aria-label="Search bookings">'
+    + '<div class="chips">' + chip('status', 'Pending', 'Pending') + chip('status', 'Scheduled', 'Scheduled') + chip('status', 'Completed', 'Completed') + chip('status', 'Cancelled', 'Cancelled') + chip('pay', 'Paid', 'Paid') + chip('pay', 'Unpaid', 'Unpaid') + chip('type', 'outdoor', 'Outdoor') + chip('type', 'indoor', 'Indoor') + '</div>'
+    + '<div class="field"><label for="fdate">Pickup date</label><select id="fdate" data-filter="date">' + dateOptions(f.date, 'All dates') + '</select></div><div id="blist" class="col" style="gap:10px">' + bookingList() + '</div>';
+}
+function sheetBooking(b) {
+  const s = S(), std = b.service === 'indoor' ? s.priceIndoor : s.priceOutdoor, dup = C.findPossibleDuplicates(bookings()).has(b.id);
+  const confirmMsg = b.confirmedDate ? 'Hi ' + (b.name || '').split(' ')[0] + ', your Christmas tree pickup is confirmed for ' + F.date(b.confirmedDate) + '. Total is ' + F.$(price(b)) + (b.payMethod ? ' by ' + b.payMethod : '') + '. Thanks!' : '';
+  return '<div class="grab"></div><div class="row"><h3>' + esc(b.name || 'No name') + '</h3><button class="btn sm ghost" data-act="closeSheet" aria-label="Close">' + ic('x') + '</button></div>'
+    + '<div class="pills">' + statusPill(b) + payPill(b) + typePills(b) + (dup ? '<span class="pill orange">Possible duplicate</span>' : '') + (b.src === 'demo' ? '<span class="pill orange">Demo</span>' : '') + '</div>'
+    + '<dl class="kv"><dt>Address</dt><dd>' + esc(b.address) + '</dd><dt>Phone</dt><dd>' + esc(C.fmtPhone(b.phone)) + '</dd><dt>Wants</dt><dd>' + (b.preferredDate ? F.date(b.preferredDate) : esc(b.preferredRaw || '—')) + '</dd><dt>Pays by</dt><dd>' + esc(b.payMethod || '—') + '</dd>'
+    + '<dt>Final price</dt><dd class="price">' + F.$(price(b)) + (b.priceOverride != null ? ' <span class="muted small">(override; standard ' + F.$(std) + ')</span>' : '') + '</dd><dt>Instructions</dt><dd>' + esc(b.instructions || '—') + '</dd>'
+    + (b.timestamp ? '<dt>Submitted</dt><dd>' + esc(b.timestamp) + '</dd>' : '') + '<dt>Map position</dt><dd>' + (b.geo ? 'Located (' + esc(b.geo.src) + ')' + (b.geo.approx ? ' — street level only, check the pin' : '') : b.geoFail === 'notfound' ? '<span style="color:var(--red)">Address not found. Fix it below.</span>' : 'Not located yet') + '</dd></dl>'
+    + '<div class="grid2">' + navLink(b.address, 'Navigate', 'primary') + smsBtn(b, 'Text Customer') + '</div>' + (confirmMsg ? smsBtn(b, 'Text with confirmation drafted', 'sm ghost', confirmMsg) : '')
+    + '<div class="grid2"><div class="field"><label for="bdate">Confirmed pickup date</label><select id="bdate" data-bset="confirmedDate">' + dateOptions(b.confirmedDate, 'Not confirmed') + '</select></div>'
+    + '<div class="field"><label for="bprice">Price override ($)</label><input id="bprice" type="number" inputmode="decimal" min="0" step="1" data-bset="priceOverride" value="' + (b.priceOverride == null ? '' : b.priceOverride) + '" placeholder="Standard ' + F.$(b.sheetPrice != null ? b.sheetPrice : std) + '"></div></div>'
+    + '<div class="grid2">' + (b.status === 'Completed' ? '<button class="btn" data-act="bstatus" data-v="Scheduled">Reopen pickup</button>' : '<button class="btn good" data-act="bstatus" data-v="Completed"' + (b.status === 'Cancelled' ? ' disabled' : '') + '>' + ic('check') + 'Mark Completed</button>')
+    + '<button class="btn' + (b.paid ? '' : ' good') + '" data-act="bpaid">' + (b.paid ? 'Mark unpaid' : 'Mark Payment Received') + '</button></div>'
+    + '<div class="field"><label for="bnotes">Internal notes</label><textarea id="bnotes" data-bset="notes">' + esc(b.notes || '') + '</textarea></div>'
+    + '<details' + (!b.geo && b.geoFail === 'notfound' ? ' open' : '') + '><summary>Edit pickup details</summary><div class="col" style="padding-top:8px"><div class="field"><label for="baddr">Pickup address</label><input id="baddr" data-bset="address" value="' + esc(b.address) + '"></div>'
+    + '<div class="field"><label for="bll">Map position (optional: paste latitude, longitude)</label><input id="bll" data-bset="latlng" placeholder="33.7965, -84.3560" value="' + (b.geo && b.geo.src === 'manual' ? b.geo.lat + ', ' + b.geo.lng : '') + '"></div>'
+    + '<div class="grid2"><div class="field"><label for="bsvc">Service</label><select id="bsvc" data-bset="service"><option value="outdoor"' + (b.service !== 'indoor' ? ' selected' : '') + '>Outdoor pickup</option><option value="indoor"' + (b.service === 'indoor' ? ' selected' : '') + '>Indoor removal</option></select></div>'
+    + '<div class="field"><label for="bsize">Tree size</label><select id="bsize" data-bset="oversized"><option value="0"' + (b.oversized ? '' : ' selected') + '>Standard</option><option value="1"' + (b.oversized ? ' selected' : '') + '>Over 9 ft</option></select></div></div>'
+    + '<div class="field"><label for="bmin">Minutes at this stop</label><input id="bmin" type="number" inputmode="numeric" min="0" data-bset="serviceMin" value="' + (b.serviceMin == null ? '' : b.serviceMin) + '" placeholder="Standard ' + C.serviceMinutes(Object.assign({}, b, { serviceMin: null }), s) + '"></div></div></details>'
+    + (b.status === 'Cancelled' ? '<button class="btn" data-act="bstatus" data-v="' + (b.confirmedDate ? 'Scheduled' : 'Pending') + '">Restore pickup</button>' : '<button class="btn danger ghost" data-act="bstatus" data-v="Cancelled">Cancel this pickup</button>');
+}
+function sheetAdd() {
+  return '<div class="grab"></div><div class="row"><h3>Add a pickup</h3><button class="btn sm ghost" data-act="closeSheet" aria-label="Close">' + ic('x') + '</button></div>'
+    + '<div class="field"><label for="aname">Customer name</label><input id="aname" autocomplete="off"></div><div class="field"><label for="aphone">Phone</label><input id="aphone" type="tel" inputmode="tel"></div>'
+    + '<div class="field"><label for="aaddr">Pickup address with ZIP</label><input id="aaddr" autocomplete="off"></div>'
+    + '<div class="grid2"><div class="field"><label for="asvc">Service</label><select id="asvc"><option value="outdoor">Outdoor · ' + F.$(S().priceOutdoor) + '</option><option value="indoor">Indoor · ' + F.$(S().priceIndoor) + '</option></select></div><div class="field"><label for="asize">Tree size</label><select id="asize"><option value="0">Standard</option><option value="1">Over 9 ft</option></select></div></div>'
+    + '<div class="grid2"><div class="field"><label for="adate">Pickup date</label><select id="adate">' + dateOptions(ui.driver ? ui.routeDate : '', 'Decide later') + '</select></div><div class="field"><label for="apay">Payment</label><select id="apay"><option>Venmo</option><option>Cash</option></select></div></div>'
+    + '<div class="field"><label for="ains">Instructions</label><input id="ains"></div><button class="btn primary big" data-act="addSave">Add pickup</button>'
+    + '<div class="hint">' + (Sheets.ready() ? 'Pickups added here stay in the app and the CSV export; they are not added as rows in your Google Sheet.' : 'Pickups added here are included in the CSV export.') + '</div>';
+}
+
+/* ---------- Schedule ---------- */
+function vSched() {
+  const pend = bookings().filter(b => b.status === 'Pending'), recs = ui.recs;
+  let h = '<div class="top"><h1>Schedule</h1><button class="btn sm" data-act="analyze">' + ic('refresh') + (recs ? 'Re-check' : 'Get recommendations') + '</button></div>' + banners();
+  if (!pend.length) h += '<div class="card muted">No pending requests. New bookings appear here after you refresh.</div>';
+  else if (!recs) h += '<div class="card col"><b>' + pend.length + ' request' + (pend.length > 1 ? 's' : '') + ' waiting for a date</b><span class="small muted">Each one is compared against every open day: who is already nearby, how much driving it adds, and how full the day and truck get. Nothing is confirmed until you approve it.</span><button class="btn primary" data-act="analyze">Get recommendations</button></div>';
+  else {
+    const sel = recs.filter(r => r.recommended && ui.recSel[r.id] !== false);
+    h += '<div class="small muted">Added time is estimated from straight-line distance with a road factor. Each recommendation assumes the ones above it are approved.</div>';
+    h += recs.map(r => { const b = byId(r.id); if (!b || b.status !== 'Pending') return ''; const pick = ui.recDate[r.id] || r.recommended, o = (r.options || []).find(x => x.date === pick);
+      return '<div class="card col"><div class="row"><label class="row" style="gap:10px;justify-content:flex-start">' + (r.recommended ? '<input type="checkbox" class="check" data-recsel="' + r.id + '"' + (ui.recSel[r.id] !== false ? ' checked' : '') + ' aria-label="Select ' + esc(b.name) + '">' : '') + '<b>' + esc(b.name) + '</b></label><span class="price">' + F.$(price(b)) + '</span></div>'
+        + '<div class="small muted addr">' + esc(b.address) + '</div><div class="pills">' + typePills(b) + '</div>'
+        + (r.recommended ? '<dl class="kv"><dt>Requested</dt><dd>' + (r.requested ? F.date(r.requested) : esc(b.preferredRaw || 'no date')) + '</dd><dt>Recommended</dt><dd><b style="color:var(--' + (r.changed ? 'orange' : 'green') + ')">' + F.date(r.recommended) + '</b></dd>'
+          + '<dt>Why</dt><dd>' + esc(r.reason) + '</dd><dt>Nearby that day</dt><dd>' + (r.nearby.length ? r.nearby.map(n => esc(n.name) + ' (' + F.d(n.m) + (n.tentative ? ', pending' : '') + ')').join(', ') : 'No one within 0.6 mi') + '</dd>'
+          + '<dt>Added time</dt><dd>about ' + F.dur(o ? o.addMin : r.addMin) + ' (estimate)</dd><dt>Day becomes</dt><dd>' + (o ? o.stops : r.after.stops) + ' stops, about ' + F.dur(o ? o.workMin : r.after.workMin) + (pick === r.recommended ? ', ' + r.after.trees + ' of ' + S().capacity + ' truck spaces' + (r.after.disposals > 1 ? ' (' + r.after.disposals + ' disposal trips)' : '') : '') + ((o ? o.over : r.over) ? ' — over your daily limit' : '') + '</dd></dl>'
+          + '<div class="row"><select class="grow" style="min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px" data-recdate="' + r.id + '" aria-label="Pickup date for ' + esc(b.name) + '">' + r.options.map(x => '<option value="' + x.date + '"' + (x.date === pick ? ' selected' : '') + '>' + F.date(x.date) + ' · +' + F.dur(x.addMin) + (x.date === r.requested ? ' · requested' : '') + '</option>').join('') + '</select><button class="btn primary" data-act="approve" data-id="' + r.id + '">Approve</button></div>'
+          : '<div class="banner warn"><span>' + esc(r.reason) + '</span></div><button class="btn sm" data-act="open" data-id="' + r.id + '">Open booking</button>') + '</div>'; }).join('');
+    if (sel.length > 1) h += '<div class="actionbar"><div class="tot"><b>' + sel.length + '</b><span>selected</span></div><button class="btn primary" data-act="approveSel">Approve selected</button></div>';
+  }
+  h += '<h2>Days at a glance</h2><div class="card tight"><table class="days"><tr><th>Day</th><th>Stops</th><th>Truck spaces</th><th>Revenue</th></tr>' + seasonDates().map(d => { const x = dayStats(d); return '<tr><td>' + F.date(d) + '</td><td>' + x.count + '</td><td>' + x.trees + (x.trees > S().capacity ? ' (' + Math.ceil(x.trees / S().capacity) + ' trips)' : '') + '</td><td>' + (x.count ? F.$(x.revenue) : '—') + '</td></tr>'; }).join('') + '</table></div>';
+  return h;
+}
+
+/* ---------- Routes ---------- */
+function doneEntries(date) {
+  const r = getRoute(date), out = [], seen = new Set();
+  if (r) for (const d of r.done) { if (d.type === 'pickup') { const b = byId(d.id); if (!b || b.status !== 'Completed' || seen.has(d.id)) continue; seen.add(d.id); } out.push(d); }
+  const extra = bookings().filter(b => b.confirmedDate === date && b.status === 'Completed' && !seen.has(b.id)).map(b => ({ type: 'pickup', id: b.id, at: null }));
+  return extra.concat(out);
+}
+function stopRow(date, st, n, isDone, r) {
+  const key = (st.id || st.type) + ':' + n, open = !!ui.open[key];
+  if (st.type === 'pickup') {
+    const b = byId(st.id); if (!b) return '';
+    return '<div class="stop' + (isDone ? ' done' : '') + '"><div class="rail"><span class="no">' + (isDone ? '✓' : String(n).padStart(2, '0')) + '</span><span class="eta">' + (st.arrive != null ? F.t(st.arrive).replace(/ [AP]M/, '') : st.at != null ? F.t(st.at).replace(/ [AP]M/, '') : '') + '</span></div>'
+      + '<div class="body"><button data-act="toggle" data-key="' + key + '" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:6px" aria-expanded="' + open + '"><div class="row"><span class="strong">' + esc(b.name) + '</span><span class="price">' + F.$(price(b)) + '</span></div><div class="small addr muted">' + esc(b.address) + '</div>'
+      + '<div class="pills">' + (isDone ? '<span class="pill green">Picked up' + (st.at != null ? ' ' + F.t(st.at) : '') + '</span>' : '<span class="pill">' + st.serviceMin + ' min</span>') + '<span class="pill">' + (b.service === 'indoor' ? 'Indoor' : 'Outdoor') + '</span>' + (b.oversized ? '<span class="pill orange">Over 9 ft</span>' : '') + (isDone ? '' : '<span class="pill blue">Load ' + st.loadAfter + '/' + S().capacity + '</span>') + payPill(b) + '</div>'
+      + (b.instructions ? '<div class="small">' + esc(b.instructions) + '</div>' : '') + '</button>'
+      + (open ? '<dl class="kv"><dt>Phone</dt><dd>' + esc(C.fmtPhone(b.phone)) + '</dd>' + (isDone ? '' : '<dt>Arrive / leave</dt><dd>' + F.t(st.arrive) + ' – ' + F.t(st.depart) + ' (est.)</dd><dt>Drive to here</dt><dd>' + F.dur(st.driveSec / 60) + ', ' + F.d(st.driveM) + '</dd>') + '<dt>Pays by</dt><dd>' + esc(b.payMethod || '—') + '</dd></dl>'
+        + '<div class="wrapflex">' + navLink(b.address, 'Navigate', 'sm primary') + smsBtn(b, 'Text', 'sm') + '<button class="btn sm" data-act="open" data-id="' + b.id + '">Details</button>'
+        + (isDone ? '' : '<button class="btn sm" data-act="move" data-id="' + b.id + '" data-dir="-1" aria-label="Move earlier">↑</button><button class="btn sm" data-act="move" data-id="' + b.id + '" data-dir="1" aria-label="Move later">↓</button><button class="btn sm" data-act="skip" data-id="' + b.id + '">Skip</button>') + '</div>' : '') + '</div></div>';
+  }
+  const disp = st.type === 'disposal', addr = siteAddr(disp ? 'dump' : 'home');
+  return '<div class="stop ' + (disp ? 'disposal' : 'site') + (isDone ? ' done' : '') + '"><div class="rail"><span class="no">' + (isDone ? '✓' : disp ? 'D' : ic('home').replace('<svg', '<svg width="18" height="18"')) + '</span><span class="eta">' + (st.arrive != null ? F.t(st.arrive).replace(/ [AP]M/, '') : st.at != null ? F.t(st.at).replace(/ [AP]M/, '') : '') + '</span></div>'
+    + '<div class="body"><div class="row"><span class="strong">' + (disp ? 'Disposal' : st.type === 'start' ? 'Start' : 'Home') + '</span>' + (isDone || st.type === 'start' ? '' : navLink(addr, 'Navigate', 'sm')) + '</div><div class="small addr muted">' + esc(st.label || addr) + '</div>'
+    + (disp && !isDone ? '<div class="pills"><span class="pill orange">Unload ' + S().disposalMin + ' min</span><span class="pill">Drop ' + st.loadBefore + ' → 0</span><span class="pill">' + F.dur(st.driveSec / 60) + ' drive</span></div>' : '') + (isDone && st.at != null ? '<div class="pills"><span class="pill green">' + (disp ? 'Unloaded ' : 'Arrived ') + F.t(st.at) + '</span></div>' : '') + '</div></div>';
+}
+function vRoutes() {
+  const date = ui.routeDate, r = getRoute(date), s = S(), plan = r && r.plan, ds = dayStats(date), elig = eligible(date);
+  let h = '<div class="top"><div><div class="eyebrow">Route for</div><h1>' + F.date(date) + '</h1></div>' + (r && r.confirmed ? '<span class="pill green">Confirmed</span>' : plan ? '<span class="pill">Draft</span>' : '') + '</div>' + banners() + calendar(date, 'pickDate', true);
+  const note = !plan ? '' : r.approx ? 'Approximate: straight lines, not driving directions' : (r.geom && r.geomFor === r.geomSeq ? '' : 'Road line unavailable right now: straight connectors shown');
+  h += '<div id="mapBox">' + (note ? '<div class="mapNote" id="mapNote">' + note + '</div>' : '') + (ui.tilesOk === false ? '<div class="mapNote" style="top:auto;bottom:26px">Street map tiles can’t load here</div>' : '')
+    + '<button class="mapBtn" style="top:10px" data-act="fit" aria-label="Show whole route">' + ic('fit') + '</button><button class="mapBtn" style="top:62px" data-act="locate" aria-label="Show my location">' + ic('locate') + '</button></div>';
+  if (!plan) {
+    h += '<div class="card col"><b>' + elig.length + ' pickup' + (elig.length === 1 ? '' : 's') + ' to route' + (ds.done ? ' · ' + ds.done + ' already done' : '') + '</b>'
+      + (elig.length ? '<span class="small muted">Optimize looks up each address, gets road travel times, then orders the stops and places disposal trips.</span>' : '<span class="small muted">Confirm customers for this day on the Schedule or Bookings screen first.</span>') + '</div>';
+  } else {
+    const T = plan.totals, picks = plan.stops.filter(x => x.type === 'pickup'), rev = picks.reduce((a, x) => a + price(byId(x.id)), 0), done = doneEntries(date).filter(x => x.type === 'pickup');
+    const cell = (v, l) => '<div class="stat"><b>' + v + '</b><span>' + l + '</span></div>';
+    h += '<div class="banner ' + (r.approx ? 'warn' : 'info') + '"><span>' + (r.approx ? '<b>Approximate.</b> Road data wasn’t available' + (r.src === 'approx' ? '' : ' for every leg') + ', so times and miles are estimated from straight-line distance. Optimize again when you’re online.' : 'Road distances and times from ' + esc(r.src) + ' (OpenStreetMap). No live traffic.') + (r.manual ? ' Order edited by hand.' : '') + '</span></div>';
+    h += '<div class="summary">' + cell(T.customers, 'Customer stops' + (r.started ? ' left' : '')) + cell(T.disposals, 'Disposal stops') + cell(F.d(T.driveM), 'Est. driving distance') + cell(F.dur(T.driveSec / 60), 'Est. driving time') + cell(F.dur(T.serviceMin + T.disposalMin), 'Est. service time') + cell(F.dur(T.workMin), 'Est. working time') + cell(F.t(T.finishMin), 'Est. finish') + cell(F.$(rev), 'Expected revenue' + (r.started ? ' left' : ''))
+      + cell(T.workMin > 0 ? F.$(Math.round(rev / (T.workMin / 60))) : '—', 'Est. gross per working hour') + cell(F.t(T.startMin), r.started ? 'Re-timed from now' : 'Planned start') + '</div>';
+    if (done.length || r.started) h += '<div class="banner good"><span><b>Actual so far:</b> ' + done.length + ' picked up, ' + F.$(done.reduce((a, x) => a + (byId(x.id).paid ? price(byId(x.id)) : 0), 0)) + ' collected' + (r.started ? ', truck load ' + (r.load || 0) + '/' + s.capacity + ', started ' + clock(r.startedAt) : '') + '.</span></div>';
+    if (T.workMin > s.maxHours * 60) h += '<div class="banner warn"><span>This day runs about ' + F.dur(T.workMin) + ', over your ' + s.maxHours + '-hour limit.</span></div>';
+    if (r.oversize) h += '<div class="banner warn"><span>One stop needs more truck spaces than the truck holds. It is planned as a full load on its own.</span></div>';
+    if (ui.compare && ui.compare.date === date && r.prev) { const p = r.prev.totals, dt = p.workMin - T.workMin, dm = p.driveM - T.driveM;
+      h += '<div class="card col"><b>' + (ui.compare.note === 'same' ? 'No faster route found' : dt > 0.5 ? 'New route saves about ' + F.dur(dt) + (dm > 50 ? ' and ' + F.d(dm) : '') : dt < -0.5 ? 'New route is about ' + F.dur(-dt) + ' longer' : 'New route takes the same time') + '</b><span class="small muted">Previous: ' + F.dur(p.workMin) + ', ' + F.d(p.driveM) + ', ' + p.customers + ' stops. New: ' + F.dur(T.workMin) + ', ' + F.d(T.driveM) + ', ' + T.customers + ' stops.' + (r.candidates && r.candidates.length ? ' Compared ' + r.candidates.length + ' starting routes: ' + r.candidates.map(c => c.name + ' ' + F.dur(c.cost / 60)).join(', ') + '.' : '') + '</span>'
+        + '<div class="grid2"><button class="btn primary sm" data-act="keepNew">Keep new route</button><button class="btn sm" data-act="restorePrev">Use previous</button></div></div>'; }
+  }
+  const unl = elig.filter(b => !b.geo), unr = unrouted(date), sk = r ? r.skipped.map(byId).filter(b => b && b.status === 'Scheduled' && b.confirmedDate === date) : [];
+  if (plan && unl.length) h += '<div class="banner bad"><span><b>Not on the route:</b> ' + unl.map(b => esc(b.name)).join(', ') + '. ' + (unl.some(b => b.geoFail === 'offline') ? 'Addresses couldn’t be looked up (no connection).' : 'Address not found.') + '</span><button class="btn sm" data-act="open" data-id="' + unl[0].id + '">Fix</button></div>';
+  if (unr.length) h += '<div class="banner warn"><span><b>' + unr.length + ' new pickup' + (unr.length > 1 ? 's' : '') + ' not on this route yet:</b> ' + unr.map(b => esc(b.name)).join(', ') + '.</span><button class="btn sm" data-act="' + (r.started ? 'reopt' : 'optimize') + '">Add</button></div>';
+  if (sk.length) h += '<div class="banner warn"><span><b>Skipped:</b> ' + sk.map(b => esc(b.name) + ' <button class="btn sm" data-act="restore" data-id="' + b.id + '">Restore</button>').join(' ') + '</span></div>';
+  if (plan) {
+    const addrs = plan.stops.map(x => x.type === 'pickup' ? byId(x.id).address : siteAddr(x.type === 'disposal' ? 'dump' : 'home')), segs = s.navApp === 'apple-legacy' ? [] : C.navRoute(addrs, s.navApp, s.maxNavStops);
+    if (segs.length) h += '<details class="card tight"><summary>Open full route in ' + (s.navApp === 'google' ? 'Google Maps' : 'Apple Maps') + '</summary><div class="col" style="padding-top:8px"><div class="wrapflex">' + segs.map(g => '<a class="btn sm" href="' + esc(g.url) + '" target="_blank" rel="noopener">' + ic('nav') + (segs.length > 1 ? 'Stops ' + g.from + '–' + g.to : 'All ' + g.stops + ' stops') + '</a>').join('') + '</div><div class="hint">Each link starts from where you are and keeps this stop order. Maps does not reorder or optimize it. Stop-by-stop Navigate buttons are the dependable option.</div></div></details>';
+    const done = doneEntries(date); let n = done.filter(x => x.type === 'pickup').length;
+    h += '<h2>Itinerary</h2><div class="col" style="gap:10px">';
+    if (!r.started) h += stopRow(date, { type: 'start', arrive: plan.totals.startMin, label: siteAddr('home') }, 0, false, r);
+    h += done.map((d, i) => stopRow(date, d, i + 1, true, r)).join('');
+    h += plan.stops.map(st => stopRow(date, st, st.type === 'pickup' ? ++n : 0, false, r)).join('');
+    if (!plan.stops.length) h += '<div class="card muted">Nothing left on this route.</div>';
+    h += '</div>';
+  }
+  const T = plan && plan.totals;
+  h += '<div class="field" style="max-width:220px"><label for="rstart">Start time for this day</label><input id="rstart" type="time" data-route="startTime" value="' + esc((r && r.startTime) || s.startTime) + '"></div>';
+  h += '<div class="actionbar">' + (T ? '<div class="tot"><b>' + F.dur(T.workMin) + '</b><span>' + F.d(T.driveM) + ' · ' + T.customers + ' stops</span></div>' : '')
+    + (!plan ? '<button class="btn primary" data-act="optimize"' + (elig.length || (r && r.load) ? '' : ' disabled') + '>Optimize Route</button>'
+      : r.started ? '<button class="btn" data-act="reopt">Reoptimize</button><button class="btn good" data-act="driver">' + (r.finished || !plan.stops.length ? 'View' : 'Continue') + '</button>'
+        : '<button class="btn sm" data-act="optimize">Optimize</button><button class="btn sm" data-act="refine">Refine</button>' + (r.confirmed ? '<button class="btn good" data-act="start">Start Route</button>' : '<button class="btn primary" data-act="confirmRoute">Confirm Route</button>')) + '</div>';
+  return h;
+}
+
+/* ---------- Driver mode ---------- */
+function vDriver() {
+  const date = ui.routeDate, r = getRoute(date), s = S(), stops = r && r.plan ? r.plan.stops : [], cap = s.capacity, load = r ? r.load || 0 : 0;
+  const left = stops.filter(x => x.type === 'pickup').length, doneN = doneEntries(date).filter(x => x.type === 'pickup').length, total = left + doneN;
+  const jd = ui.justDone && byId(ui.justDone), cur = jd ? null : stops[0];
+  const ratio = load / cap, di = stops.findIndex(x => x.type === 'disposal'), before = di < 0 ? 0 : stops.slice(0, di).filter(x => x.type === 'pickup').length;
+  const loadCard = '<div class="card col"><div class="row"><span class="strong">Truck load</span><div class="stepper"><button data-act="load" data-d="-1" aria-label="One fewer tree">−</button><span class="strong num" style="min-width:64px;text-align:center;font-size:20px">' + load + ' / ' + cap + '</span><button data-act="load" data-d="1" aria-label="One more tree">+</button></div></div>'
+    + '<div class="loadbar' + (ratio >= 1 ? ' full' : ratio >= 0.8 ? ' hi' : '') + '"><i style="width:' + Math.min(100, ratio * 100) + '%"></i></div>'
+    + (ratio >= 0.8 ? '<div class="banner ' + (ratio >= 1 ? 'bad' : 'warn') + '"><span><b>' + (ratio >= 1 ? 'Truck is at its estimated limit.' : 'Truck is nearly full.') + '</b> Load only what is safe.</span></div>' : '')
+    + '<div class="small muted">' + (di < 0 ? 'No disposal stop left.' : cur && cur.type === 'disposal' ? 'Disposal is this stop.' : 'Next disposal after ' + before + ' more pickup' + (before === 1 ? '' : 's') + ', about ' + F.t(stops[di].arrive) + '.') + '</div></div>';
+  const tools = '<div class="wrapflex"><button class="btn sm" data-act="undo"' + (undoStack.length ? '' : ' disabled') + '>' + ic('undo') + 'Undo</button><button class="btn sm" data-act="reopt">Reoptimize</button><button class="btn sm" data-act="addForm">' + ic('plus') + 'Add pickup</button></div>';
+  let body, btns;
+  if (jd) {
+    body = '<div class="banner good"><span><b>Picked up.</b> ' + esc(jd.name) + '</span></div><div class="card col"><div class="row"><span class="strong">Payment</span><span class="price" style="font-size:22px">' + F.$(price(jd)) + '</span></div><div class="pills">' + payPill(jd) + (jd.payMethod ? '<span class="pill">' + esc(jd.payMethod) + '</span>' : '') + '</div></div>' + loadCard + tools;
+    btns = '<button class="btn big ' + (jd.paid ? '' : 'good') + '" data-act="dpaid" data-id="' + jd.id + '">' + (jd.paid ? 'Paid ✓ (tap to undo)' : 'Mark Paid') + '</button><button class="btn big primary" data-act="next">Next Stop</button>';
+  } else if (!cur) {
+    const day = bookings().filter(b => b.confirmedDate === date && b.status === 'Completed');
+    body = '<div class="card col"><div class="who">Route complete</div><dl class="kv"><dt>Picked up</dt><dd>' + day.length + '</dd><dt>Collected</dt><dd>' + F.$(day.filter(b => b.paid).reduce((a, b) => a + price(b), 0)) + '</dd><dt>Still owed</dt><dd>' + F.$(day.filter(b => !b.paid).reduce((a, b) => a + price(b), 0)) + '</dd></dl></div>' + (load ? loadCard : '') + tools;
+    btns = '<button class="btn big primary" data-act="exitDriver">Done</button>';
+  } else if (cur.type === 'pickup') {
+    const b = byId(cur.id);
+    body = '<div class="col" style="gap:6px"><div class="who">' + esc(b.name) + '</div><div class="where">' + esc(b.address) + '</div><div class="muted">' + esc(C.fmtPhone(b.phone)) + ' · ETA ' + F.t(cur.arrive) + '</div></div>'
+      + '<div class="pills">' + typePills(b) + '<span class="pill">' + cur.serviceMin + ' min</span></div>'
+      + '<div class="card col"><div class="row"><span class="strong">Expected payment</span><span class="price" style="font-size:22px">' + F.$(price(b)) + '</span></div><div class="pills">' + payPill(b) + (b.payMethod ? '<span class="pill">' + esc(b.payMethod) + '</span>' : '') + '</div></div>'
+      + (b.instructions ? '<div class="card col"><span class="strong">Customer instructions</span><span>' + esc(b.instructions) + '</span></div>' : '') + (b.notes ? '<div class="card col"><span class="strong">Your notes</span><span>' + esc(b.notes) + '</span></div>' : '') + loadCard + tools;
+    btns = navLink(b.address, 'Navigate with ' + (s.navApp === 'google' ? 'Google Maps' : 'Apple Maps'), 'big primary') + '<button class="btn big good" data-act="complete" data-id="' + b.id + '">' + ic('check') + 'Mark Pickup Complete</button>'
+      + '<div class="grid3">' + smsBtn(b, 'Text', '') + '<button class="btn' + (b.paid ? '' : '') + '" data-act="dpaid" data-id="' + b.id + '">' + (b.paid ? 'Paid ✓' : 'Mark Paid') + '</button><button class="btn" data-act="skip" data-id="' + b.id + '">Skip Stop</button></div>';
+  } else if (cur.type === 'disposal') {
+    body = '<div class="col" style="gap:6px"><div class="who" style="color:var(--orange)">Disposal</div><div class="where">' + esc(siteAddr('dump')) + '</div><div class="muted">ETA ' + F.t(cur.arrive) + ' · unload about ' + s.disposalMin + ' min</div></div>' + loadCard + tools;
+    btns = navLink(siteAddr('dump'), 'Navigate with ' + (s.navApp === 'google' ? 'Google Maps' : 'Apple Maps'), 'big primary') + '<button class="btn big warn" data-act="unload">Mark Unloaded</button>';
+  } else {
+    body = '<div class="col" style="gap:6px"><div class="who">Head home</div><div class="where">' + esc(siteAddr('home')) + '</div><div class="muted">ETA ' + F.t(cur.arrive) + '</div></div>' + tools;
+    btns = navLink(siteAddr('home'), 'Navigate with ' + (s.navApp === 'google' ? 'Google Maps' : 'Apple Maps'), 'big primary') + '<button class="btn big good" data-act="finish">Finish Route</button>';
+  }
+  const head = jd ? 'Stop ' + doneN + ' of ' + total + ' done' : cur && cur.type === 'pickup' ? 'Stop ' + (doneN + 1) + ' of ' + total : cur ? (cur.type === 'disposal' ? 'Disposal stop' : 'Last leg') : 'Finished';
+  return '<div class="driver"><div class="dtop"><div><div class="strong" style="font-size:18px">' + head + '</div><div class="small muted">' + left + ' pickup' + (left === 1 ? '' : 's') + ' left · ' + F.date(date) + (isDemo() ? ' · DEMO' : '') + (r && r.approx ? ' · times approximate' : '') + '</div></div><button class="btn sm" data-act="exitDriver">' + ic('x') + 'Close</button></div><div class="dbody">' + body + '</div><div class="dbtns">' + btns + '</div></div>';
+}
+function sheetReopt() {
+  const r = getRoute(ui.routeDate), last = r && r.lastKey ? (r.lastKey === 'dump' ? 'the disposal site' : (byId(r.lastKey) || {}).name) : null;
+  return '<div class="grab"></div><div class="row"><h3>Reoptimize remaining stops</h3><button class="btn sm ghost" data-act="closeSheet" aria-label="Close">' + ic('x') + '</button></div>'
+    + '<div class="small muted">Uses the time now (' + F.t(C.nowMin(S().timeZone)) + '), the current truck load (' + (r.load || 0) + '), and only stops that are not completed, cancelled or skipped.</div>'
+    + '<div class="field"><label for="rorigin">Start from</label><select id="rorigin"><option value="gps">My current location (GPS)</option>' + (last ? '<option value="last" selected>My last stop (' + esc(last) + ')</option>' : '') + '<option value="home"' + (last ? '' : ' selected') + '>Home</option><option value="dump">Disposal site</option></select></div>'
+    + '<button class="btn primary big" data-act="reoptGo">Reoptimize</button>';
+}
+
+/* ---------- Settings ---------- */
+function vSet() {
+  const s = S(), d = D();
+  const f = (key, label, type, extra) => '<div class="field"><label for="s_' + key + '">' + label + '</label><input id="s_' + key + '" data-set="' + key + '" type="' + (type || 'text') + '" value="' + esc(s[key]) + '" ' + (type === 'number' ? 'inputmode="decimal" min="0" ' : '') + (extra || '') + '></div>';
+  const sel = (key, label, opts) => '<div class="field"><label for="s_' + key + '">' + label + '</label><select id="s_' + key + '" data-set="' + key + '">' + opts.map(o => '<option value="' + o[0] + '"' + (String(s[key]) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>';
+  return '<div class="top"><h1>Settings</h1></div>' + banners()
+    + '<h2>Places</h2><div class="card col">' + f('homeAddress', 'Home / start address', 'text', 'autocomplete="street-address"') + f('disposalAddress', 'Tree disposal address') + sel('returnHome', 'Return home after the final disposal', [['true', 'Yes'], ['false', 'No']]) + '</div>'
+    + '<h2>Truck</h2><div class="card col"><div class="grid3">' + f('capacity', 'Truck capacity (spaces)', 'number') + f('standardSpaces', 'Standard tree', 'number') + f('oversizedSpaces', 'Oversized tree', 'number') + '</div><div class="hint">Capacity is an estimate. What loads safely on the day always wins; adjust the load in Driver Mode.</div></div>'
+    + '<h2>Time</h2><div class="card col"><div class="grid3">' + f('outdoorMin', 'Outdoor pickup (min)', 'number') + f('indoorMin', 'Indoor removal (min)', 'number') + f('disposalMin', 'Disposal (min)', 'number') + '</div><div class="grid2">' + f('startTime', 'Default start time', 'time') + f('maxHours', 'Max working hours per day', 'number') + '</div></div>'
+    + '<h2>Prices and season</h2><div class="card col"><div class="grid2">' + f('priceOutdoor', 'Outdoor pickup ($)', 'number') + f('priceIndoor', 'Indoor removal ($)', 'number') + f('seasonStart', 'First pickup day', 'date') + f('seasonEnd', 'Last pickup day', 'date') + '</div><div class="hint">A price in your sheet, or an override, replaces the standard price.</div></div>'
+    + '<h2>Navigation and display</h2><div class="card col">' + sel('navApp', 'Navigation application', [['apple', 'Apple Maps'], ['apple-legacy', 'Apple Maps (older link format)'], ['google', 'Google Maps']]) + '<div class="grid2">' + sel('units', 'Distance units', [['mi', 'Miles'], ['km', 'Kilometers']]) + sel('theme', 'Appearance', [['dark', 'Dark'], ['light', 'Light']]) + '</div>' + f('maxNavStops', 'Stops per full-route Maps link', 'number') + '</div>'
+    + '<h2>Bookings data</h2><div class="card col"><div class="small muted">' + bookings().length + ' bookings on this device' + (d.lastImport ? ' · last import ' + new Date(d.lastImport).toLocaleString() : '') + (d.lastSync ? ' · last sheet sync ' + new Date(d.lastSync).toLocaleString() : '') + '</div>'
+    + '<div class="grid2"><button class="btn primary" data-act="importForm">Import CSV</button><button class="btn" data-act="exportForm">Export CSV</button></div>'
+    + '<details><summary>Live Google Sheets sync (optional)</summary><div class="col" style="padding-top:8px"><div class="small muted">Connects to a small private script inside your own Google account. Your sheet is never made public. Setup steps are in the SETUP guide.</div>' + f('sheetsUrl', 'Web app URL (ends in /exec)', 'url', 'placeholder="https://script.google.com/macros/s/…/exec"') + f('sheetsToken', 'Secret token (must match the script)', 'text', 'autocomplete="off"')
+    + '<div class="grid2"><button class="btn sm" data-act="genToken">Generate token</button><button class="btn sm" data-act="testSheets"' + (Sheets.ready() ? '' : ' disabled') + '>Test connection</button></div></div></details></div>'
+    + '<h2>Backup</h2><div class="card col"><div class="small muted">Everything is stored in this browser on this device' + (ui.saveOk ? '.' : ' — but storage is currently blocked.') + ' Clearing website data would erase it, so keep a backup during the season.</div><div class="grid2"><button class="btn" data-act="backupForm">Back up now</button><button class="btn" data-act="restoreForm">Restore backup</button></div></div>'
+    + '<h2>Demo and testing</h2><div class="card col"><div class="small muted">Fictional customers in a separate sandbox. Real bookings are not changed.</div><div class="wrapflex"><button class="btn sm" data-act="demo" data-kind="season">Season demo (30)</button>' + [5, 10, 20, 21, 40].map(n => '<button class="btn sm" data-act="demo" data-kind="' + n + '">' + n + ' on one day</button>').join('') + (isDemo() ? '<button class="btn sm warn" data-act="exitDemo">Exit demo</button>' : '') + '</div></div>'
+    + '<h2>Map and routing services</h2><div class="card col">' + f('osrmUrl', 'Routing server (OSRM-compatible)', 'url') + '<div class="hint">Street map © OpenStreetMap contributors. Road times: OSRM public demo server (free, best effort, at most one request a second, no heavy use). Address lookup: U.S. Census Geocoder, then Photon. All free, no keys. <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map problem</a>.</div></div>'
+    + '<div class="card col"><button class="btn danger ghost" data-act="clearAll">Erase all bookings and routes on this device</button></div>';
+}
+function sheetIO(kind) {
+  const close = '<button class="btn sm ghost" data-act="closeSheet" aria-label="Close">' + ic('x') + '</button>';
+  if (kind === 'import') { const pv = ui.importPreview;
+    return '<div class="grab"></div><div class="row"><h3>Import bookings</h3>' + close + '</div><div class="small muted">In Google Sheets: File → Download → Comma-separated values (.csv). Then choose that file here, or copy the rows (with the header row) and paste them.</div>'
+      + '<div class="field"><label for="ifile">CSV file</label><input id="ifile" type="file" accept=".csv,.tsv,.txt,text/csv" data-file="import"></div><div class="field"><label for="itext">Or paste rows</label><textarea id="itext" placeholder="Timestamp,Full name,Phone number,…"></textarea></div>'
+      + (pv ? '<div class="banner ' + (pv.missing.length ? 'warn' : 'good') + '"><span><b>' + pv.parsed.length + ' rows read · ' + pv.fresh + ' new.</b> Columns matched by header: ' + Object.keys(pv.map).length + ' of 15.' + (pv.missing.length ? ' Not found: ' + esc(pv.missing.join(', ')) + '.' : '') + ' Existing bookings are updated, never duplicated; changes you made in the app are kept.</span></div><button class="btn primary big" data-act="importGo">Import ' + pv.parsed.length + ' rows</button>' : '<button class="btn primary" data-act="importPreview">Check rows</button>'); }
+  if (kind === 'export') return '<div class="grab"></div><div class="row"><h3>Export bookings</h3>' + close + '</div><div class="small muted">Same columns and order as your sheet, with confirmed dates, pickup status, paid status, notes and price overrides updated. To update the sheet by hand, open the CSV and copy the Confirmed Pickup Date through Price Override columns over the same rows. Leave the Price column alone so its formula survives.</div>'
+    + '<div class="grid2"><button class="btn primary" data-act="download" data-what="csv">Download CSV</button><button class="btn" data-act="copy" data-what="csv">Copy CSV</button></div><pre class="code" id="ioText">' + esc(exportCSV()) + '</pre>';
+  if (kind === 'backup') return '<div class="grab"></div><div class="row"><h3>Back up</h3>' + close + '</div><div class="small muted">A full copy of settings, bookings, routes and progress. Save it to Files or iCloud Drive.</div><div class="grid2"><button class="btn primary" data-act="download" data-what="backup">Download backup</button><button class="btn" data-act="copy" data-what="backup">Copy backup</button></div>';
+  return '<div class="grab"></div><div class="row"><h3>Restore backup</h3>' + close + '</div><div class="banner warn"><span>This replaces everything currently in the app on this device.</span></div><div class="field"><label for="rfile">Backup file</label><input id="rfile" type="file" accept=".json,application/json" data-file="restore"></div><div class="field"><label for="rtext">Or paste the backup text</label><textarea id="rtext"></textarea></div><button class="btn warn" data-act="restoreGo">Replace with this backup</button>';
+}
+
+/* ---------- map ---------- */
+const MapView = {
+  map: null, layer: null, me: null, bounds: null, el: null,
+  ensure() {
+    if (this.map) return true; if (!window.L) return false;
+    this.el = document.createElement('div'); this.el.id = 'map'; $('#mapHolder').appendChild(this.el);
+    this.map = L.map(this.el, { zoomControl: false, attributionControl: true }).setView([33.79, -84.36], 13);
+    const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(this.map);
+    let okN = 0, badN = 0; tiles.on('tileload', () => { okN++; if (ui.tilesOk !== true) { ui.tilesOk = true; if (ui.tab === 'routes') render(); } });
+    tiles.on('tileerror', () => { badN++; if (!okN && badN >= 4 && ui.tilesOk == null) { ui.tilesOk = false; if (ui.tab === 'routes') render(); } });
+    this.map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+    this.layer = L.layerGroup().addTo(this.map); return true;
+  },
+  attach() { const box = $('#mapBox'); if (!box) return; if (!this.ensure()) { box.insertAdjacentHTML('afterbegin', '<div class="mapNote">The map library couldn’t load (no connection). The itinerary below still works.</div>'); return; } box.insertBefore(this.el, box.firstChild); this.map.invalidateSize(); },
+  detach() { if (this.el) $('#mapHolder').appendChild(this.el); },
+  icon: (cls, txt) => L.divIcon({ className: '', html: '<div class="mk ' + cls + '">' + txt + '</div>', iconSize: [30, 30], iconAnchor: [15, 15] }),
+  draw(date, refit) {
+    if (!this.map) return; const L_ = this.layer; L_.clearLayers();
+    const r = getRoute(date), pts = [], add = (p, icon, title, id) => { if (!p) return; const m = L.marker([p.lat, p.lng], { icon, title, keyboard: false }).addTo(L_); if (id) m.on('click', () => { ui.sheet = { type: 'booking', id }; render(); }); pts.push([p.lat, p.lng]); };
+    const home = sitePointSync('home'), dump = sitePointSync('dump');
+    if (r && r.plan) {
+      const line = [], org = ptOf(r, r.originKey || 'home'); if (org) line.push([org.lat, org.lng]);
+      for (const st of r.plan.stops) { const p = ptOf(r, st.key); if (p) line.push([p.lat, p.lng]); }
+      if (r.geom && r.geomFor === r.geomSeq && !r.approx) L.polyline(C.decodePolyline(r.geom), { color: '#3d7df5', weight: 5, opacity: .95, lineJoin: 'round' }).addTo(L_);
+      else if (line.length > 1) L.polyline(line, { color: '#8a94a6', weight: 2, opacity: .9, dashArray: '4 8' }).addTo(L_);
+      let n = doneEntries(date).filter(x => x.type === 'pickup').length;
+      for (const d of doneEntries(date)) if (d.type === 'pickup') { const b = byId(d.id); if (b && b.geo) add(b.geo, this.icon('done', '✓'), b.name, b.id); }
+      for (const st of r.plan.stops) if (st.type === 'pickup') { const b = byId(st.id); add(b.geo, this.icon('', ++n), b.name, b.id); }
+    } else for (const b of bookings().filter(b => b.confirmedDate === date && b.status !== 'Cancelled' && b.geo)) add(b.geo, this.icon(b.status === 'Completed' ? 'done' : 'idle', b.status === 'Completed' ? '✓' : ''), b.name, b.id);
+    add(dump, this.icon('dump', 'D'), 'Disposal'); add(home, this.icon('home', 'H'), 'Start');
+    if (ui.gps) { L.marker([ui.gps.lat, ui.gps.lng], { icon: this.icon('me', ''), title: 'You' }).addTo(L_); }
+    this.bounds = pts.length ? L.latLngBounds(pts) : null;
+    if (refit !== false) this.fit();
+  },
+  fit() { if (this.map && this.bounds) this.map.fitBounds(this.bounds, { padding: [34, 34], maxZoom: 16 }); }
+};
+
+/* ---------- render ---------- */
+function applyTheme() { document.documentElement.dataset.mode = S().theme === 'light' ? 'light' : 'dark'; }
+let lastMapKey = '';
+function render() {
+  if (!ui.routeDate || !seasonDates().includes(ui.routeDate)) ui.routeDate = defaultRouteDate();
+  MapView.detach();
+  const views = { dash: vDash, book: vBook, sched: vSched, routes: vRoutes, set: vSet };
+  $('#main').innerHTML = '<div class="wrap">' + views[ui.tab]() + '</div>';
+  const pend = bookings().filter(b => b.status === 'Pending').length;
+  $('#nav').innerHTML = TABS.map(t => '<button data-act="tab" data-tab="' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[2]) + '<span>' + t[1] + '</span>' + (t[0] === 'sched' && pend ? '<span class="badge">' + pend + '</span>' : '') + '</button>').join('');
+  let ov = '';
+  if (ui.driver) ov += vDriver();
+  if (ui.sheet) { const sh = ui.sheet, b = sh.id && byId(sh.id);
+    const inner = sh.type === 'booking' ? (b ? sheetBooking(b) : '') : sh.type === 'add' ? sheetAdd() : sh.type === 'reopt' ? sheetReopt() : sh.type === 'confirm' ? '<div class="grab"></div><h3>' + esc(sh.title) + '</h3><div class="muted">' + esc(sh.text) + '</div><div class="grid2"><button class="btn" data-act="closeSheet">Keep</button><button class="btn warn" data-act="confirmYes">' + esc(sh.yes) + '</button></div>' : sheetIO(sh.type);
+    if (inner) ov += '<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true">' + inner + '</div></div>'; else ui.sheet = null; }
+  $('#overlay').innerHTML = ov;
+  const strip = $('.cal.strip'), selEl = strip && strip.querySelector('.sel'); if (selEl) strip.scrollLeft = selEl.offsetLeft - strip.offsetLeft - strip.clientWidth / 2 + selEl.offsetWidth / 2;
+  if (ui.tab === 'routes' && !ui.driver) {
+    MapView.attach(); const r = getRoute(ui.routeDate), key = ui.routeDate + '|' + (r ? r.geomSeq + '|' + (r.geom ? 1 : 0) + '|' + r.done.length : '') + '|' + bookings().length;
+    MapView.draw(ui.routeDate, key !== lastMapKey); lastMapKey = key;
+    if (r && r.plan && !r.approx && r.geomFor !== r.geomSeq && !render.fetching) { render.fetching = true; fetchGeometry(ui.routeDate).then(ok => { render.fetching = false; if (ok && ui.tab === 'routes') render(); }); }
+  }
+}
+
+/* ---------- actions ---------- */
+function askConfirm(title, text, yes, fn) { ui.sheet = { type: 'confirm', title, text, yes, fn }; render(); }
+function download(name, text, mime) {
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast('If no download started, use Copy instead.'); }
+  catch (e) { toast('Download isn’t available here. Use Copy instead.'); }
+}
+async function copyText(text) { try { await navigator.clipboard.writeText(text); toast('Copied.'); } catch (e) { toast('Copy was blocked. Select the text and copy it by hand.'); } }
+const ioText = what => what === 'csv' ? exportCSV() : JSON.stringify(state);
+function doOptimize(mode, origin) {
+  const date = ui.routeDate;
+  return run('Optimizing…', async busy => {
+    const out = await planRoute(date, { mode, origin, busy }), r = out.route;
+    ui.compare = r.prev ? { date, note: out.note } : null; lastMapKey = '';
+    if (!r.plan.stops.length) toast('Nothing to route for ' + F.date(date) + '.');
+    else if (r.approx) toast('Route built with approximate travel times (road data unavailable).');
+  });
+}
+const A = {
+  tab(el) { ui.tab = el.dataset.tab; ui.sheet = null; $('#main').scrollTop = 0; render(); if (ui.tab === 'sched' && !ui.recs && bookings().some(b => b.status === 'Pending' && b.geo)) A.analyze(); },
+  calDay(el) { ui.routeDate = el.dataset.date; ui.tab = 'routes'; $('#main').scrollTop = 0; render(); },
+  pickDate(el) { ui.routeDate = el.dataset.date; ui.compare = null; render(); },
+  filter(el) { const g = el.dataset.g; ui.filters[g] = ui.filters[g] === el.dataset.v ? '' : el.dataset.v; render(); },
+  open(el) { ui.sheet = { type: 'booking', id: el.dataset.id }; render(); },
+  closeSheet() { ui.sheet = null; ui.importPreview = null; render(); },
+  scrim(el, e) { if (e.target === el) A.closeSheet(); },
+  toggle(el) { ui.open[el.dataset.key] = !ui.open[el.dataset.key]; render(); },
+  undo() { const l = undo(); ui.justDone = null; ui.recs = null; render(); toast(l ? 'Undone: ' + l : 'Nothing to undo.'); autoPush(); },
+  refresh() {
+    if (Sheets.ready() && !isDemo()) return run('Syncing with Google Sheets…', async () => { const r = await Sheets.sync(); toast('Sheet synced: ' + r.pulled.added + ' new, ' + r.pulled.updated + ' updated, ' + r.pushed.updated + ' written back.' + (r.pushed.notFound.length ? ' ' + r.pushed.notFound.length + ' rows not found in the sheet.' : '')); });
+    ui.sheet = { type: 'import' }; render();
+  },
+  importForm() { ui.sheet = { type: 'import' }; ui.importPreview = null; render(); },
+  exportForm() { ui.sheet = { type: 'export' }; render(); }, backupForm() { ui.sheet = { type: 'backup' }; render(); }, restoreForm() { ui.sheet = { type: 'restore' }; render(); },
+  importPreview() { try { ui.importText = $('#itext').value; ui.importPreview = previewRows(C.parseCSV(ui.importText)); render(); $('#itext').value = ui.importText; } catch (e) { toast(e.message); } },
+  importGo() { try { const r = importRows(C.parseCSV(ui.importText), 'csv'); ui.sheet = null; ui.importPreview = null; ui.recs = null; render(); toast('Imported: ' + r.added + ' new, ' + r.updated + ' updated, ' + r.unchanged + ' unchanged' + (r.duplicates ? ', ' + r.duplicates + ' duplicate rows skipped' : '') + '.'); } catch (e) { toast(e.message); } },
+  download(el) { el.dataset.what === 'csv' ? download('tree-pickup-bookings.csv', ioText('csv'), 'text/csv') : download('tree-pickup-backup.json', ioText('backup'), 'application/json'); },
+  copy(el) { copyText(ioText(el.dataset.what)); },
+  restoreGo() { try { const s = JSON.parse(ui.restoreText || $('#rtext').value); if (!s || s.v !== 1 || !s.data) throw 0; state = s; state.settings = Object.assign({}, DEFAULTS, s.settings); undoStack.length = 0; saveNow(); ui.sheet = null; applyTheme(); render(); toast('Backup restored.'); } catch (e) { toast('That isn’t a valid backup.'); } },
+  demo(el) { enterDemo(el.dataset.kind); ui.tab = el.dataset.kind === 'season' ? 'dash' : 'routes'; ui.routeDate = ''; lastMapKey = ''; render(); toast('Demo data loaded. Fictional customers only.'); },
+  exitDemo() { exitDemo(); ui.routeDate = ''; render(); toast('Back to your real bookings.'); },
+  clearAll() { askConfirm('Erase everything?', 'Removes all ' + bookings().length + ' bookings, routes and progress from this device. Your Google Sheet is not touched. Back up first if unsure.', 'Erase', () => { pushUndo('Erase all'); state.data[state.dataset] = isDemo() ? makeDemo('season') : newData(); if (!isDemo()) state.data.real = newData(); saveNow(); toast('Erased.', true); }); },
+  confirmYes() { const fn = ui.sheet && ui.sheet.fn; ui.sheet = null; if (fn) fn(); render(); },
+  genToken() { const a = new Uint8Array(16); crypto.getRandomValues(a); S().sheetsToken = Array.from(a, x => x.toString(16).padStart(2, '0')).join(''); save(); render(); toast('Token created. Paste the same token into the script.'); },
+  testSheets() { run('Contacting your sheet…', async () => { const d = await Sheets.call({ action: 'ping' }); toast('Connected to "' + d.sheet + '" (' + d.rows + ' booking rows).'); }); },
+  addForm() { ui.sheet = { type: 'add' }; render(); },
+  addSave() { const v = id => $('#' + id).value.trim(); if (!v('aname') || !v('aaddr')) return toast('Name and address are needed.');
+    pushUndo('Add pickup'); const b = addBooking({ name: v('aname'), phone: v('aphone'), address: v('aaddr'), service: v('asvc'), oversized: v('asize') === '1', date: v('adate'), payMethod: v('apay'), instructions: v('ains') });
+    ui.sheet = null; render(); toast(b.confirmedDate ? 'Added. Tap Reoptimize/Optimize to put it on the route.' : 'Added as pending.', true); },
+  bstatus(el) { const b = byId(ui.sheet.id), v = el.dataset.v; const go = () => { setStatus(b, v); render(); toast(b.name + ': ' + v + '.', true); }; v === 'Cancelled' ? askConfirm('Cancel this pickup?', b.name + ' will be removed from the schedule and any route. You can restore it later.', 'Cancel pickup', go) : go(); },
+  bpaid() { const b = byId(ui.sheet.id); setPaid(b, !b.paid); render(); toast(b.paid ? 'Payment recorded.' : 'Marked unpaid.', true); },
+  analyze() { run('Checking schedules…', async busy => { const recs = await buildRecommendations(busy); if (!recs.length) toast('No pending requests to schedule.'); }); },
+  approve(el) { const rec = ui.recs.find(r => r.id === el.dataset.id), b = byId(rec.id), date = ui.recDate[rec.id] || rec.recommended; pushUndo('Approve ' + b.name); setDate(b, date); toast(b.name + ' confirmed for ' + F.date(date) + '.', true); A.analyze(); },
+  approveSel() { const list = ui.recs.filter(r => r.recommended && ui.recSel[r.id] !== false && byId(r.id) && byId(r.id).status === 'Pending'); pushUndo('Approve ' + list.length + ' pickups'); const picks = list.map(r => [byId(r.id), ui.recDate[r.id] || r.recommended]); picks.forEach(p => setDate(p[0], p[1])); toast(list.length + ' pickups confirmed.', true); A.analyze(); },
+  optToday() { const t = today(); ui.routeDate = seasonDates().includes(t) ? t : defaultRouteDate(); ui.tab = 'routes'; $('#main').scrollTop = 0; if (ui.routeDate !== t) toast('Today is outside the season. Showing ' + F.date(ui.routeDate) + '.'); const r = getRoute(ui.routeDate); if (r && r.started) { render(); return; } if (!eligible(ui.routeDate).length) { render(); return; } doOptimize('optimize'); },
+  continue() { const t = today(); if (seasonDates().includes(t)) ui.routeDate = t; ui.driver = true; ui.tab = 'routes'; render(); },
+  optimize() { doOptimize('optimize'); }, refine() { doOptimize('refine'); },
+  keepNew() { ui.compare = null; render(); },
+  restorePrev() { const r = getRoute(ui.routeDate); if (!r.prev) return; r.order = r.prev.order.slice(); r.prev = null; ui.compare = null; try { computeRoute(ui.routeDate, 'keep'); } catch (e) { toast(e.message); } lastMapKey = ''; render(); toast('Previous route restored.'); },
+  confirmRoute() { const r = getRoute(ui.routeDate); r.confirmed = true; ui.compare = null; save(); render(); toast('Route confirmed. Start Route when you leave.'); },
+  start() { const date = ui.routeDate; try { startRoute(date); } catch (e) { return toast(e.message); } ui.driver = true; ui.justDone = null; render(); if (date !== today()) toast('Heads up: this route is for ' + F.date(date) + ', not today.'); },
+  driver() { ui.driver = true; ui.justDone = null; render(); },
+  exitDriver() { ui.driver = false; ui.justDone = null; lastMapKey = ''; render(); },
+  complete(el) { completeStop(el.dataset.id); ui.justDone = el.dataset.id; render(); toast('Pickup complete.', true); },
+  dpaid(el) { const b = byId(el.dataset.id); setPaid(b, !b.paid); render(); },
+  next() { ui.justDone = null; render(); },
+  skip(el) { skipStop(ui.routeDate, el.dataset.id); render(); toast('Stop skipped. It stays scheduled so you can restore it.', true); },
+  restore(el) { restoreStop(ui.routeDate, el.dataset.id); render(); },
+  unload() { try { unload(ui.routeDate); } catch (e) { toast(e.message); } render(); toast('Truck unloaded. Load reset to 0.', true); },
+  finish() { finishRoute(ui.routeDate); getRoute(ui.routeDate).plan.stops = []; save(); render(); },
+  load(el) { const r = getRoute(ui.routeDate); setLoad(ui.routeDate, (r.load || 0) + +el.dataset.d); render(); },
+  move(el) { try { moveStop(ui.routeDate, el.dataset.id, +el.dataset.dir); } catch (e) { toast(e.message); } lastMapKey = ''; render(); },
+  reopt() { ui.sheet = { type: 'reopt' }; render(); },
+  reoptGo() { const origin = $('#rorigin').value; ui.sheet = null; ui.justDone = null; doOptimize('optimize', origin); },
+  fit() { MapView.fit(); },
+  locate() { run('Finding you…', async () => { ui.gps = await getGPS(); lastMapKey = ''; }); }
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; const fn = A[el.dataset.act]; if (fn) fn(el, e); });
+document.addEventListener('input', e => { if (e.target.id === 'search') { ui.search = e.target.value; $('#blist').innerHTML = bookingList(); } if (e.target.id === 'rtext') ui.restoreText = e.target.value; });
+document.addEventListener('change', e => {
+  const el = e.target, d = el.dataset;
+  if (d.set) { const k = d.set, was = S()[k]; let v = el.value; if (el.type === 'number') { v = +v; if (!isFinite(v) || v < 0) v = was; } if (k === 'returnHome') v = v === 'true'; if (typeof v === 'string') v = v.trim();
+    if ((k === 'seasonStart' || k === 'seasonEnd') && !/^\d{4}-\d\d-\d\d$/.test(v)) v = was;
+    S()[k] = v; if (S().seasonEnd < S().seasonStart) S()[k] = was; applyTheme(); ui.recs = null; for (const date of Object.keys(D().routes)) reflow(date); lastMapKey = ''; save(); render(); }
+  else if (d.bset) { const b = byId(ui.sheet.id), k = d.bset; if (!b) return;
+    if (k === 'confirmedDate') { pushUndo('Change date'); setDate(b, el.value); toast(el.value ? b.name + ' set for ' + F.date(el.value) + '.' : 'Date cleared.', true); }
+    else if (k === 'priceOverride') { pushUndo('Price override'); b.priceOverride = C.parseMoney(el.value); touch(b, 'priceOverride'); autoPush(); }
+    else if (k === 'notes') { b.notes = el.value; touch(b, 'notes'); autoPush(); }
+    else if (k === 'address') { b.address = el.value.trim(); b.geo = null; delete b.geoFail; touch(b, 'address'); const g = Geo.cached(b.address); if (g) b.geo = { lat: g.lat, lng: g.lng, src: g.src, label: g.label }; if (b.confirmedDate) reflow(b.confirmedDate); ui.recs = null; }
+    else if (k === 'latlng') { const m = el.value.match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/); if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180) { b.geo = { lat: +m[1], lng: +m[2], src: 'manual', label: 'Set by hand' }; delete b.geoFail; } else if (el.value.trim()) toast('Use the form 33.7965, -84.3560'); if (b.confirmedDate) reflow(b.confirmedDate); }
+    else if (k === 'service') { b.service = el.value; touch(b, 'service'); if (b.confirmedDate) reflow(b.confirmedDate); }
+    else if (k === 'oversized') { b.oversized = el.value === '1'; touch(b, 'oversized'); if (b.confirmedDate) reflow(b.confirmedDate); }
+    else if (k === 'serviceMin') { b.serviceMin = el.value === '' ? null : Math.max(0, +el.value || 0); if (b.confirmedDate) reflow(b.confirmedDate); }
+    lastMapKey = ''; save(); render(); }
+  else if (d.filter) { ui.filters[d.filter] = el.value; render(); }
+  else if (d.recsel) { ui.recSel[d.recsel] = el.checked; render(); }
+  else if (d.recdate) { ui.recDate[d.recdate] = el.value; render(); }
+  else if (d.route) { const r = getRoute(ui.routeDate, true); r.startTime = el.value; reflow(ui.routeDate); save(); render(); }
+  else if (d.file) { const f = el.files && el.files[0]; if (!f) return; const rd = new FileReader();
+    rd.onload = () => { if (d.file === 'import') { ui.importText = String(rd.result); try { ui.importPreview = previewRows(C.parseCSV(ui.importText)); } catch (err) { toast(err.message); } render(); } else { ui.restoreText = String(rd.result); toast('Backup file read. Tap Replace to restore.'); } };
+    rd.readAsText(f); }
+});
+window.addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+
+/* ---------- boot ---------- */
+loadState(); applyTheme(); render();
+
+window.__app = { get state() { return state; }, ui, A, C, S, D, bookings, byId, getRoute, eligible, stats, dayStats, price, Sheets, Geo, Road, doneEntries, exportCSV, undoStack };
+})();
+</script>
+</body>
+</html>
