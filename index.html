@@ -1400,7 +1400,7 @@ const DEFAULTS = {
   capacity: 20, standardSpaces: 1, oversizedSpaces: 2,
   outdoorMin: 5, indoorMin: 15, disposalMin: 10, startTime: '08:00', maxHours: 8, returnHome: true,
   navApp: 'apple', units: 'mi', theme: 'dark',
-  priceOutdoor: 30, priceIndoor: 60, seasonStart: '2026-12-26', seasonEnd: '2027-01-08', timeZone: 'America/New_York',
+  priceOutdoor: 20, priceIndoor: 40, priceRev: 2, seasonStart: '2026-12-26', seasonEnd: '2027-01-08', timeZone: 'America/New_York',
   osrmUrl: 'https://router.project-osrm.org', maxNavStops: 10, sheetsUrl: '', sheetsToken: ''
 };
 const DEMO_HOME = { lat: 33.7946, lng: -84.3513, src: 'demo', label: 'Demo start point (Morningside)' };
@@ -1421,12 +1421,16 @@ const seasonDates = () => C.dateRange(S().seasonStart, S().seasonEnd);
 const isDemo = () => state.dataset === 'demo';
 const price = b => C.finalPrice(b, S());
 
+/* Price change of Nov 2026 ($30/$60 -> $20/$40). Runs once per device (and on restoring an older backup). A standard price still at the old default moves to the new one; one you set yourself is left alone. Real bookings already on the device with no sheet price and no override keep the price they were booked at, stored as an override, so no agreed price changes silently. */
+const PRICE_REV = 2;
+function migratePrices() { const s = state.settings, was = { outdoor: s.priceOutdoor, indoor: s.priceIndoor }; if (s.priceOutdoor === 30) s.priceOutdoor = DEFAULTS.priceOutdoor; if (s.priceIndoor === 60) s.priceIndoor = DEFAULTS.priceIndoor; for (const b of (state.data.real.bookings || [])) { const k = b.service === 'indoor' ? 'indoor' : 'outdoor', now = k === 'indoor' ? s.priceIndoor : s.priceOutdoor; if (b.priceOverride == null && b.sheetPrice == null && was[k] !== now) { b.priceOverride = was[k]; if (b.src === 'sheet') { if (!b.dirty) b.dirty = {}; b.dirty.priceOverride = true; } } } s.priceRev = PRICE_REV; save(); }
+function adopt(s) { const rev = s.settings && s.settings.priceRev; state = s; state.settings = Object.assign({}, DEFAULTS, s.settings); if (!state.data.real) state.data.real = newData(); if (!state.geo) state.geo = {}; if (!(rev >= PRICE_REV)) migratePrices(); }
 function loadState() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      if (s && s.v === 1) { state = s; state.settings = Object.assign({}, DEFAULTS, s.settings); if (!state.data.real) state.data.real = newData(); if (!state.geo) state.geo = {}; }
+      if (s && s.v === 1) adopt(s);
     }
   } catch (e) { ui.storage = false; }
   if (state.dataset === 'demo' && !state.data.demo) state.dataset = 'real';
@@ -2247,7 +2251,7 @@ const A = {
   importGo() { try { const r = importRows(C.parseCSV(ui.importText), 'csv'); ui.sheet = null; ui.importPreview = null; ui.recs = null; render(); toast('Imported: ' + r.added + ' new, ' + r.updated + ' updated, ' + r.unchanged + ' unchanged' + (r.duplicates ? ', ' + r.duplicates + ' duplicate rows skipped' : '') + '.'); } catch (e) { toast(e.message); } },
   download(el) { el.dataset.what === 'csv' ? download('tree-pickup-bookings.csv', ioText('csv'), 'text/csv') : download('tree-pickup-backup.json', ioText('backup'), 'application/json'); },
   copy(el) { copyText(ioText(el.dataset.what)); },
-  restoreGo() { try { const s = JSON.parse(ui.restoreText || $('#rtext').value); if (!s || s.v !== 1 || !s.data) throw 0; state = s; state.settings = Object.assign({}, DEFAULTS, s.settings); undoStack.length = 0; saveNow(); ui.sheet = null; applyTheme(); render(); toast('Backup restored.'); } catch (e) { toast('That isn’t a valid backup.'); } },
+  restoreGo() { try { const s = JSON.parse(ui.restoreText || $('#rtext').value); if (!s || s.v !== 1 || !s.data) throw 0; adopt(s); undoStack.length = 0; saveNow(); ui.sheet = null; applyTheme(); render(); toast('Backup restored.'); } catch (e) { toast('That isn’t a valid backup.'); } },
   demo(el) { enterDemo(el.dataset.kind); ui.tab = el.dataset.kind === 'season' ? 'dash' : 'routes'; ui.routeDate = ''; lastMapKey = ''; render(); toast('Demo data loaded. Fictional customers only.'); },
   exitDemo() { exitDemo(); ui.routeDate = ''; render(); toast('Back to your real bookings.'); },
   clearAll() { askConfirm('Erase everything?', 'Removes all ' + bookings().length + ' bookings, routes and progress from this device. Your Google Sheet is not touched. Back up first if unsure.', 'Erase', () => { pushUndo('Erase all'); state.data[state.dataset] = isDemo() ? makeDemo('season') : newData(); if (!isDemo()) state.data.real = newData(); saveNow(); toast('Erased.', true); }); },
