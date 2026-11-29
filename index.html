@@ -970,7 +970,7 @@ function toCSV(rows) {
 }
 /* The real sheet's headers (read from "Christmas Tree Pickup 2026–2027" → Form Responses 1). */
 const DEFAULT_HEADERS = ['Timestamp', 'Full name', 'Phone number', 'Pickup address, including ZIP code', 'Which pickup service would you like?',
-  'Is your Christmas tree taller than 12 feet?', 'Preferred pickup date', 'Preferred payment method', 'Additional instructions',
+  'Is your Christmas tree taller than 10 feet?', 'Preferred pickup date', 'Preferred payment method', 'Additional instructions',
   'Confirmed Pickup Date', 'Pickup Status', 'Paid?', 'Notes', 'Price Override', 'Price'];
 /* Columns are matched by header text, not position. First matching rule wins; each column is used once. */
 const HEADER_RULES = [
@@ -984,7 +984,7 @@ const HEADER_RULES = [
   ['address', /address/],
   ['phone', /phone|mobile|cell/],
   ['service', /service|indoor|outdoor/],
-  ['oversized', /taller|(9|12) ?(feet|ft|foot)|oversize|tree size|height/],
+  ['oversized', /taller|\d+ ?(feet|ft|foot)|oversize|tree size|height/],
   ['instructions', /instruction|anything else|comments/],
   ['notes', /note/],
   ['price', /price|amount|total/],
@@ -1881,7 +1881,7 @@ async function run(label, fn) {
 }
 const statusPill = b => '<span class="pill ' + ({ Pending: 'orange', Scheduled: 'blue', Completed: 'green', Cancelled: 'red' }[b.status] || '') + '">' + esc(b.status) + '</span>';
 const payPill = b => b.paid ? '<span class="pill green">Paid</span>' : '<span class="pill">Unpaid</span>';
-const typePills = b => '<span class="pill">' + (b.service === 'indoor' ? 'Indoor removal' : 'Outdoor pickup') + '</span>' + (b.oversized ? '<span class="pill orange">Over 12 ft</span>' : '');
+const typePills = b => '<span class="pill">' + (b.service === 'indoor' ? 'Indoor removal' : 'Outdoor pickup') + '</span>' + (b.oversized ? '<span class="pill orange">Over 10 ft</span>' : '');
 const navLink = (addr, label, cls) => '<a class="btn ' + (cls || '') + '" href="' + esc(C.navStop(addr, S().navApp)) + '" target="_blank" rel="noopener">' + ic('nav') + esc(label || 'Navigate') + '</a>';
 const smsBtn = (b, label, cls, body) => { const u = C.smsLink(b.phone, body); return u ? '<a class="btn ' + (cls || '') + '" href="' + esc(u) + '">' + ic('msg') + esc(label || 'Text Customer') + '</a>' : '<button class="btn ' + (cls || '') + '" disabled>No phone number</button>'; };
 function dateOptions(sel, noneLabel) {
@@ -1969,7 +1969,7 @@ function sheetBooking(b) {
     + '<details' + (!b.geo && b.geoFail === 'notfound' ? ' open' : '') + '><summary>Edit pickup details</summary><div class="col" style="padding-top:8px"><div class="field"><label for="baddr">Pickup address</label><input id="baddr" data-bset="address" value="' + esc(b.address) + '"></div>'
     + '<div class="field"><label for="bll">Map position (optional: paste latitude, longitude)</label><input id="bll" data-bset="latlng" placeholder="33.7965, -84.3560" value="' + (b.geo && b.geo.src === 'manual' ? b.geo.lat + ', ' + b.geo.lng : '') + '"></div>'
     + '<div class="grid2"><div class="field"><label for="bsvc">Service</label><select id="bsvc" data-bset="service"><option value="outdoor"' + (b.service !== 'indoor' ? ' selected' : '') + '>Outdoor pickup</option><option value="indoor"' + (b.service === 'indoor' ? ' selected' : '') + '>Indoor removal</option></select></div>'
-    + '<div class="field"><label for="bsize">Tree size</label><select id="bsize" data-bset="oversized"><option value="0"' + (b.oversized ? '' : ' selected') + '>Standard</option><option value="1"' + (b.oversized ? ' selected' : '') + '>Over 12 ft</option></select></div></div>'
+    + '<div class="field"><label for="bsize">Tree size</label><select id="bsize" data-bset="oversized"><option value="0"' + (b.oversized ? '' : ' selected') + '>Standard</option><option value="1"' + (b.oversized ? ' selected' : '') + '>Over 10 ft</option></select></div></div>'
     + '<div class="field"><label for="bmin">Minutes at this stop</label><input id="bmin" type="number" inputmode="numeric" min="0" data-bset="serviceMin" value="' + (b.serviceMin == null ? '' : b.serviceMin) + '" placeholder="Standard ' + C.serviceMinutes(Object.assign({}, b, { serviceMin: null }), s) + '"></div></div></details>'
     + (b.status === 'Cancelled' ? '<button class="btn" data-act="bstatus" data-v="' + (b.confirmedDate ? 'Scheduled' : 'Pending') + '">Restore pickup</button>' : '<button class="btn danger ghost" data-act="bstatus" data-v="Cancelled">Cancel this pickup</button>');
 }
@@ -1977,7 +1977,7 @@ function sheetAdd() {
   return '<div class="grab"></div><div class="row"><h3>Add a pickup</h3><button class="btn sm ghost" data-act="closeSheet" aria-label="Close">' + ic('x') + '</button></div>'
     + '<div class="field"><label for="aname">Customer name</label><input id="aname" autocomplete="off"></div><div class="field"><label for="aphone">Phone</label><input id="aphone" type="tel" inputmode="tel"></div>'
     + '<div class="field"><label for="aaddr">Pickup address with ZIP</label><input id="aaddr" autocomplete="off"></div>'
-    + '<div class="grid2"><div class="field"><label for="asvc">Service</label><select id="asvc"><option value="outdoor">Outdoor · ' + F.$(S().priceOutdoor) + '</option><option value="indoor">Indoor · ' + F.$(S().priceIndoor) + '</option></select></div><div class="field"><label for="asize">Tree size</label><select id="asize"><option value="0">Standard</option><option value="1">Over 12 ft</option></select></div></div>'
+    + '<div class="grid2"><div class="field"><label for="asvc">Service</label><select id="asvc"><option value="outdoor">Outdoor · ' + F.$(S().priceOutdoor) + '</option><option value="indoor">Indoor · ' + F.$(S().priceIndoor) + '</option></select></div><div class="field"><label for="asize">Tree size</label><select id="asize"><option value="0">Standard</option><option value="1">Over 10 ft</option></select></div></div>'
     + '<div class="grid2"><div class="field"><label for="adate">Pickup date</label><select id="adate">' + dateOptions(ui.driver ? ui.routeDate : '', 'Decide later') + '</select></div><div class="field"><label for="apay">Payment</label><select id="apay"><option>Venmo</option><option>Cash</option></select></div></div>'
     + '<div class="field"><label for="ains">Instructions</label><input id="ains"></div><button class="btn primary big" data-act="addSave">Add pickup</button>'
     + '<div class="hint">' + (Sheets.ready() ? 'Pickups added here stay in the app and the CSV export; they are not added as rows in your Google Sheet.' : 'Pickups added here are included in the CSV export.') + '</div>';
@@ -2019,7 +2019,7 @@ function stopRow(date, st, n, isDone, r) {
     const b = byId(st.id); if (!b) return '';
     return '<div class="stop' + (isDone ? ' done' : '') + '"><div class="rail"><span class="no">' + (isDone ? '✓' : String(n).padStart(2, '0')) + '</span><span class="eta">' + (st.arrive != null ? F.t(st.arrive).replace(/ [AP]M/, '') : st.at != null ? F.t(st.at).replace(/ [AP]M/, '') : '') + '</span></div>'
       + '<div class="body"><button data-act="toggle" data-key="' + key + '" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:6px" aria-expanded="' + open + '"><div class="row"><span class="strong">' + esc(b.name) + '</span><span class="price">' + F.$(price(b)) + '</span></div><div class="small addr muted">' + esc(b.address) + '</div>'
-      + '<div class="pills">' + (isDone ? '<span class="pill green">Picked up' + (st.at != null ? ' ' + F.t(st.at) : '') + '</span>' : '<span class="pill">' + st.serviceMin + ' min</span>') + '<span class="pill">' + (b.service === 'indoor' ? 'Indoor' : 'Outdoor') + '</span>' + (b.oversized ? '<span class="pill orange">Over 12 ft</span>' : '') + (isDone ? '' : '<span class="pill blue">Load ' + st.loadAfter + '/' + S().capacity + '</span>') + payPill(b) + '</div>'
+      + '<div class="pills">' + (isDone ? '<span class="pill green">Picked up' + (st.at != null ? ' ' + F.t(st.at) : '') + '</span>' : '<span class="pill">' + st.serviceMin + ' min</span>') + '<span class="pill">' + (b.service === 'indoor' ? 'Indoor' : 'Outdoor') + '</span>' + (b.oversized ? '<span class="pill orange">Over 10 ft</span>' : '') + (isDone ? '' : '<span class="pill blue">Load ' + st.loadAfter + '/' + S().capacity + '</span>') + payPill(b) + '</div>'
       + (b.instructions ? '<div class="small">' + esc(b.instructions) + '</div>' : '') + '</button>'
       + (open ? '<dl class="kv"><dt>Phone</dt><dd>' + esc(C.fmtPhone(b.phone)) + '</dd>' + (isDone ? '' : '<dt>Arrive / leave</dt><dd>' + F.t(st.arrive) + ' – ' + F.t(st.depart) + ' (est.)</dd><dt>Drive to here</dt><dd>' + F.dur(st.driveSec / 60) + ', ' + F.d(st.driveM) + '</dd>') + '<dt>Pays by</dt><dd>' + esc(b.payMethod || '—') + '</dd></dl>'
         + '<div class="wrapflex">' + navLink(b.address, 'Navigate', 'sm primary') + smsBtn(b, 'Text', 'sm') + '<button class="btn sm" data-act="open" data-id="' + b.id + '">Details</button>'
