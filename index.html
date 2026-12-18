@@ -772,7 +772,7 @@ h2{font-size:13px;margin:22px 0 8px;font-weight:600;color:var(--muted);text-tran
 .price{font-weight:700;font-variant-numeric:tabular-nums}
 .addr{overflow-wrap:anywhere}
 /* map */
-#mapBox{position:relative;height:44vh;min-height:280px;max-height:520px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#0f1216}
+#mapBox{isolation:isolate;position:relative;height:44vh;min-height:280px;max-height:520px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#0f1216}
 :root[data-mode="light"] #mapBox{background:#dfe4ea}
 #map{position:absolute;inset:0;background:transparent}
 :root:not([data-mode="light"]) .leaflet-tile-pane{filter:invert(1) hue-rotate(200deg) brightness(.82) contrast(.92) saturate(.45)}
@@ -842,6 +842,11 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:10px;pa
 .cal.strip::-webkit-scrollbar{display:none}
 .cal.strip button{flex:none;min-width:60px;padding:5px 4px;flex-direction:row;gap:6px;justify-content:center;align-items:baseline}
 .cal.strip .n{font-size:15px} .cal.strip .m{display:none}
+/* customer messages */
+.msgrow{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
+.msgbox{white-space:pre-wrap;font-size:14px;line-height:1.45;background:var(--surface2);border-radius:10px;padding:9px 11px;overflow-wrap:anywhere}
+.commrow{gap:10px} .commrow .count{min-width:34px;height:34px;border-radius:17px;display:grid;place-items:center;font-weight:700;font-variant-numeric:tabular-nums;background:var(--surface2);color:var(--muted)}
+.commrow .count.due{background:var(--orange-soft);color:var(--orange)}
 
 </style>
 </head>
@@ -898,6 +903,19 @@ function parseDate(v, seasonStart) {
     if (dm) return validDate(ym ? +ym[1] : yearFor(mi + 1), mi + 1, +dm[1]);
   }
   return '';
+}
+/* Several dates in one answer, e.g. a Google Forms checkbox answer "Monday, December 28, Tuesday, December 29". Returns sorted ISO dates. */
+function parseDates(v, seasonStart) {
+  const t = String(v == null ? '' : v); if (!t.trim()) return [];
+  const sy = seasonStart ? +seasonStart.slice(0, 4) : new Date().getFullYear(), yearFor = m => (m >= 7 ? sy : sy + 1), out = new Set(); let m;
+  const reName = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(20\d{2})\b)?/gi;
+  while ((m = reName.exec(t))) { const mo = MONTHS.indexOf(m[1].toLowerCase()) + 1, d = validDate(m[3] ? +m[3] : yearFor(mo), mo, +m[2]); if (d) out.add(d); }
+  const reIso = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g;
+  while ((m = reIso.exec(t))) { const d = validDate(+m[1], +m[2], +m[3]); if (d) out.add(d); }
+  const reNum = /(?:^|[^\d\/])(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?![\d\/])/g;
+  while ((m = reNum.exec(t))) { let y = m[3] ? +m[3] : yearFor(+m[1]); if (y < 100) y += 2000; const d = validDate(y, +m[1], +m[2]); if (d) out.add(d); }
+  if (!out.size) { const one = parseDate(t, seasonStart); if (one) out.add(one); }
+  return [...out].sort();
 }
 function fmtDate(iso, long) {
   if (!iso) return '—';
@@ -969,8 +987,8 @@ function toCSV(rows) {
   return rows.map(r => r.map(c => { const s = c == null ? '' : String(c); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n') + '\r\n';
 }
 /* The real sheet's headers (read from "Christmas Tree Pickup 2026–2027" → Form Responses 1). */
-const DEFAULT_HEADERS = ['Timestamp', 'Full name', 'Phone number', 'Pickup address, including ZIP code', 'Which pickup service would you like?',
-  'Is your Christmas tree taller than 10 feet?', 'Preferred pickup date', 'Preferred payment method', 'Additional instructions',
+const DEFAULT_HEADERS = ['Timestamp', 'Full name', 'Phone number', 'Pickup address, including ZIP code', 'Which removal service would you like?',
+  'Is your Christmas tree taller than 10 feet?', 'Preferred pickup dates', 'Preferred payment method', 'Additional instructions',
   'Confirmed Pickup Date', 'Pickup Status', 'Paid?', 'Notes', 'Price Override', 'Price'];
 /* Columns are matched by header text, not position. First matching rule wins; each column is used once. */
 const HEADER_RULES = [
@@ -1019,20 +1037,22 @@ function rowToBooking(row, map, seasonStart) {
   const name = g('name'), address = g('address');
   if (!name && !address) return null;
   const confirmedDate = parseDate(g('confirmedDate'), seasonStart);
-  return {
+  const out = {
     key: bookingKey(g('timestamp'), g('phone'), name, address),
     timestamp: g('timestamp'), name, phone: g('phone'), address,
     service: /indoor|inside|in-home|removal/i.test(g('service')) ? 'indoor' : 'outdoor',
     oversized: truthy(g('oversized')),
-    preferredDate: parseDate(g('preferredDate'), seasonStart), preferredRaw: g('preferredDate'),
+    preferredDates: parseDates(g('preferredDate'), seasonStart), preferredRaw: g('preferredDate'),
     payMethod: g('payMethod'), instructions: g('instructions'),
     confirmedDate, status: normStatus(g('status'), confirmedDate), paid: truthy(g('paid')),
     notes: g('notes'), priceOverride: parseMoney(g('priceOverride')), sheetPrice: parseMoney(g('price'))
   };
+  out.preferredDate = out.preferredDates[0] || '';
+  return out;
 }
 /* Merge imported rows into existing bookings. Never duplicates (matched on timestamp+phone).
    Fields edited in the app and not yet written back to the sheet ("dirty") are kept. */
-const CUSTOMER_FIELDS = ['name', 'phone', 'address', 'service', 'oversized', 'preferredDate', 'preferredRaw', 'payMethod', 'instructions', 'sheetPrice', 'timestamp'];
+const CUSTOMER_FIELDS = ['name', 'phone', 'address', 'service', 'oversized', 'preferredDate', 'preferredDates', 'preferredRaw', 'payMethod', 'instructions', 'sheetPrice', 'timestamp'];
 const OPS_FIELDS = ['confirmedDate', 'status', 'paid', 'notes', 'priceOverride'];
 function mergeImport(existing, incoming, makeId) {
   const byKey = new Map(existing.map(b => [b.key, b]));
@@ -1046,12 +1066,12 @@ function mergeImport(existing, incoming, makeId) {
       const b = Object.assign({ id: makeId(), src: 'sheet', dirty: {}, geo: null }, inc);
       res.bookings.push(b); byKey.set(b.key, b); res.added++; continue;
     }
-    let changed = false;
-    for (const f of CUSTOMER_FIELDS) if (cur[f] !== inc[f] && !(cur.dirty && cur.dirty[f])) {
+    let changed = false; const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+    for (const f of CUSTOMER_FIELDS) if (!same(cur[f], inc[f]) && !(cur.dirty && cur.dirty[f])) {
       if (f === 'address' && normAddr(cur.address) !== normAddr(inc.address)) cur.geo = null;
       cur[f] = inc[f]; changed = true;
     }
-    for (const f of OPS_FIELDS) if (cur[f] !== inc[f] && !(cur.dirty && cur.dirty[f])) { cur[f] = inc[f]; changed = true; }
+    for (const f of OPS_FIELDS) if (!same(cur[f], inc[f]) && !(cur.dirty && cur.dirty[f])) { cur[f] = inc[f]; changed = true; }
     changed ? res.updated++ : res.unchanged++;
   }
   return res;
@@ -1326,28 +1346,32 @@ function recommend(input) {
   const maxWork = (s.maxHours || 8) * 60, tol = s.prefToleranceMin == null ? 10 : s.prefToleranceMin, out = [];
   const open = dates.filter(d => !today || d >= today);
   for (const p of pending) {
-    if (!p.pt) { out.push({ id: p.id, requested: p.preferred, recommended: '', located: false, reason: 'Address not located yet, so distance can’t be estimated.' }); continue; }
-    if (!open.length) { out.push({ id: p.id, requested: p.preferred, recommended: '', located: true, reason: 'No pickup days left in the season.' }); continue; }
+    const prefs = (Array.isArray(p.preferred) ? p.preferred : [p.preferred]).filter(Boolean), reqTxt = prefs.map(d => fmtDate(d)).join(' or ');
+    if (!p.pt) { out.push({ id: p.id, requested: prefs, recommended: '', located: false, reason: 'Address not located yet, so distance can’t be estimated.' }); continue; }
+    if (!open.length) { out.push({ id: p.id, requested: prefs, recommended: '', located: true, reason: 'No pickup days left in the season.' }); continue; }
     const opts = open.map(d => {
       const before = load(d), after = dayLoad(home, dump, days[d].concat([p]), s);
       return { date: d, before, after, addMin: after.workMin - before.workMin, over: after.workMin > maxWork };
     });
-    const pref = opts.find(o => o.date === p.preferred);
+    const prefOpts = opts.filter(o => prefs.includes(o.date)), okPref = prefOpts.filter(o => !o.over);
+    const minOf = a => a.reduce((x, y) => (y.addMin < x.addMin ? y : x));
+    const pref = okPref.length ? minOf(okPref) : prefOpts.length ? minOf(prefOpts) : null;
     const fits = opts.filter(o => !o.over), pool = fits.length ? fits : opts;
     const minAdd = Math.min(...pool.map(o => o.addMin));
-    const score = o => o.addMin + (p.preferred ? Math.abs(dayDiff(p.preferred, o.date)) * 1.5 : 0);
+    const score = o => o.addMin + (prefs.length ? Math.min(...prefs.map(d => Math.abs(dayDiff(d, o.date)))) * 1.5 : 0);
+    const one = prefs.length === 1 ? 'Requested ' + fmtDate(prefs[0]) : 'Requested days (' + reqTxt + ')';
     let pick, reason;
-    if (pref && !pref.over && pref.addMin <= minAdd + tol) { pick = pref; reason = 'Requested day works: adds about ' + fmtDur(pref.addMin) + (pref.before.stops ? ' to a day with ' + pref.before.stops + ' stop' + (pref.before.stops > 1 ? 's' : '') + '.' : ' (first stop that day).'); }
+    if (pref && !pref.over && pref.addMin <= minAdd + tol) { pick = pref; reason = (prefs.length > 1 ? fmtDate(pref.date) + ', one of the requested days, works' : 'Requested day works') + ': adds about ' + fmtDur(pref.addMin) + (pref.before.stops ? ' to a day with ' + pref.before.stops + ' stop' + (pref.before.stops > 1 ? 's' : '') + '.' : ' (first stop that day).'); }
     else {
       pick = pool.reduce((a, b) => (score(b) < score(a) ? b : a));
-      if (!p.preferred) reason = 'No readable requested date. ' + fmtDate(pick.date) + ' adds the least time (about ' + fmtDur(pick.addMin) + ').';
-      else if (!pref) reason = 'Requested ' + fmtDate(p.preferred) + ' is ' + (today && p.preferred < today ? 'in the past' : 'outside the season') + '. ' + fmtDate(pick.date) + ' adds about ' + fmtDur(pick.addMin) + '.';
-      else if (pref.over) reason = 'Requested ' + fmtDate(p.preferred) + ' would run to about ' + fmtDur(pref.after.workMin) + ', over your ' + (s.maxHours || 8) + 'h limit. ' + fmtDate(pick.date) + ' adds about ' + fmtDur(pick.addMin) + '.';
-      else reason = 'Requested ' + fmtDate(p.preferred) + ' adds about ' + fmtDur(pref.addMin) + '; ' + fmtDate(pick.date) + ' adds about ' + fmtDur(pick.addMin) + ' (saves about ' + fmtDur(pref.addMin - pick.addMin) + ').';
+      if (!prefs.length) reason = 'No readable requested date. ' + fmtDate(pick.date) + ' adds the least time (about ' + fmtDur(pick.addMin) + ').';
+      else if (!pref) reason = one + (prefs.length > 1 ? ' are ' : ' is ') + (today && prefs.every(d => d < today) ? 'in the past' : 'outside the season') + '. ' + fmtDate(pick.date) + ' adds about ' + fmtDur(pick.addMin) + '.';
+      else if (pref.over) reason = one + ' would run to about ' + fmtDur(pref.after.workMin) + ', over your ' + (s.maxHours || 8) + 'h limit. ' + fmtDate(pick.date) + ' adds about ' + fmtDur(pick.addMin) + '.';
+      else reason = (prefs.length > 1 ? 'Best requested day, ' + fmtDate(pref.date) + ',' : one) + ' adds about ' + fmtDur(pref.addMin) + '; ' + fmtDate(pick.date) + ' adds about ' + fmtDur(pick.addMin) + ' (saves about ' + fmtDur(pref.addMin - pick.addMin) + ').';
       if (!fits.length) reason += ' Every open day is over your daily limit.';
     }
     const nearby = days[pick.date].map(c => ({ name: c.name, m: haversine(c.pt, p.pt), tentative: !!c.tentative })).filter(x => x.m <= 1000).sort((a, b) => a.m - b.m).slice(0, 4);
-    out.push({ id: p.id, requested: p.preferred, recommended: pick.date, located: true, changed: !!p.preferred && pick.date !== p.preferred,
+    out.push({ id: p.id, requested: prefs, recommended: pick.date, located: true, changed: prefs.length > 0 && !prefs.includes(pick.date),
       addMin: pick.addMin, prefAddMin: pref ? pref.addMin : null, before: pick.before, after: pick.after, over: pick.over, nearby, reason,
       options: opts.map(o => ({ date: o.date, addMin: o.addMin, stops: o.after.stops, workMin: o.after.workMin, over: o.over })) });
     days[pick.date] = days[pick.date].concat([Object.assign({}, p, { tentative: true })]); delete cache[pick.date];
@@ -1376,9 +1400,45 @@ function navRoute(addresses, app, maxStops) {
   }
   return segs;
 }
-function smsLink(phone, body) { const p = phoneE164(phone); if (!p) return ''; return 'sms:' + p + (body ? '?&body=' + enc(body) : ''); }
+/* iPhone Messages reads "sms:+1NNNNNNNNNN&body=…". Android reads "?body=". */
+function smsLink(phone, body, android) { const p = phoneE164(phone); if (!p) return ''; return 'sms:' + p + (body ? (android ? '?body=' : '&body=') + enc(body) : ''); }
 
-return { MI, addDays, dayDiff, dateRange, parseDate, fmtDate, sheetDate, parseHM, fmtTime, fmtDur, fmtDist, money, todayISO, nowMin, digits, phoneE164, fmtPhone, haversine, rng,
+/* ---------- customer messages ---------- */
+function longDate(iso) { if (!iso) return ''; const p = iso.split('-').map(Number), dow = new Date(utc(iso)).getUTCDay(); return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][dow] + ', ' + ['January','February','March','April','May','June','July','August','September','October','November','December'][p[1] - 1] + ' ' + p[2]; }
+function firstName(name) { const t = String(name || '').trim().split(/\s+/)[0] || ''; return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'there'; }
+function payPhrase(method, venmo) {
+  const m = String(method || '');
+  const handle = venmo ? ' (@' + String(venmo).replace(/^@/, '') + ')' : '';
+  if (/venmo/i.test(m) && !/cash/i.test(m)) return 'by Venmo' + handle;
+  if (/cash/i.test(m) && !/venmo/i.test(m)) return 'in cash';
+  return 'by Venmo' + handle + ' or cash';
+}
+const MSG = {
+  confirm(b, s, price) {
+    const svc = b.service === 'indoor' ? 'indoor removal' : 'outdoor pickup';
+    return 'Hi ' + firstName(b.name) + '! This is ' + (s.ownerName || 'Ethan') + ' with ' + (s.businessName || 'Atlanta Christmas Tree Removal') + '. Your ' + svc + ' is confirmed for ' + longDate(b.confirmedDate) + ' for ' + money(price) + ". I'll text you the day before with an estimated pickup window. Thank you!\n\n"
+      + (b.service === 'indoor' ? 'Please remove all decorations and lights before pickup. Indoor removal does not include sweeping or vacuuming.' : 'Please leave your tree outside with all decorations and the stand removed.');
+  },
+  remind(b, s, window) { return 'Hi ' + firstName(b.name) + '! Just a reminder that your Christmas tree removal is tomorrow. Your estimated pickup window is ' + window + '. Thank you!'; },
+  complete(b, s, price) {
+    let t = 'Hi ' + firstName(b.name) + '! Your Christmas tree has been picked up. Thank you for using ' + (s.businessName || 'Atlanta Christmas Tree Removal') + '!';
+    if (!b.paid && price > 0) t += '\n\nThe amount due is ' + money(price) + ' ' + payPhrase(b.payMethod, s.venmoHandle) + '.';
+    return t;
+  }
+};
+/* A rounded window around an estimated arrival (minutes after midnight). Starts on a half hour shortly before the
+   arrival, never before the day's start, and runs for `width` minutes. Example: arrival 9:27, width 120 -> "8:30–10:30 AM". */
+function pickupWindow(arrive, dayStart, width) {
+  if (arrive == null || !isFinite(arrive)) return null;
+  width = Math.max(30, Math.round((width || 120) / 30) * 30);
+  let start = Math.floor((arrive - 30) / 30) * 30;
+  if (dayStart != null) start = Math.max(start, Math.floor(dayStart / 30) * 30);
+  start = Math.min(start, Math.floor(arrive / 30) * 30);
+  const end = start + width, mer = m => (((m % 1440) + 1440) % 1440) < 720 ? 'AM' : 'PM', hm = m => fmtTime(m).replace(/ [AP]M.*/, '');
+  return { start, end, text: mer(start) === mer(end) ? hm(start) + '\u2013' + hm(end) + ' ' + mer(end) : fmtTime(start) + '\u2013' + fmtTime(end) };
+}
+
+return { MI, addDays, dayDiff, dateRange, parseDate, parseDates, longDate, firstName, payPhrase, MSG, pickupWindow, fmtDate, sheetDate, parseHM, fmtTime, fmtDur, fmtDist, money, todayISO, nowMin, digits, phoneE164, fmtPhone, haversine, rng,
   parseCSV, toCSV, DEFAULT_HEADERS, mapHeaders, rowToBooking, mergeImport, findPossibleDuplicates, bookingsToCSV, bookingKey, normAddr, parseMoney,
   finalPrice, treeSpaces, serviceMinutes, APPROX, approxLeg, approxMatrix, decodePolyline,
   makeEvaluator, localSearch, optimize, buildPlan, validatePlan, dayLoad, recommend, navStop, navRoute, smsLink };
@@ -1401,13 +1461,14 @@ const DEFAULTS = {
   outdoorMin: 5, indoorMin: 15, disposalMin: 10, startTime: '08:00', maxHours: 8, returnHome: true,
   navApp: 'apple', units: 'mi', theme: 'dark',
   priceOutdoor: 20, priceIndoor: 40, priceRev: 2, seasonStart: '2026-12-26', seasonEnd: '2027-01-08', timeZone: 'America/New_York',
-  osrmUrl: 'https://router.project-osrm.org', maxNavStops: 10, sheetsUrl: '', sheetsToken: ''
+  osrmUrl: 'https://router.project-osrm.org', maxNavStops: 10, sheetsUrl: '', sheetsToken: '',
+  businessName: 'Atlanta Christmas Tree Removal', ownerName: 'Ethan', venmoHandle: '', windowMin: 120
 };
 const DEMO_HOME = { lat: 33.7946, lng: -84.3513, src: 'demo', label: 'Demo start point (Morningside)' };
 const KNOWN_GEO = { '650 ponce de leon ave ne atlanta ga 30308': { lat: 33.773430, lng: -84.365692, src: 'US Census', label: '650 PONCE DE LEON AVE NE, ATLANTA, GA, 30308' } };
 const newData = () => ({ bookings: [], routes: {}, headers: null, lastSync: null, lastImport: null, seq: 0 });
 let state = { v: 1, settings: Object.assign({}, DEFAULTS), dataset: 'real', data: { real: newData(), demo: null }, geo: {} };
-const ui = { tab: 'dash', routeDate: '', sheet: null, driver: false, filters: { status: '', pay: '', type: '', date: '' }, search: '', busy: '', toast: null,
+const ui = { tab: 'dash', routeDate: '', sheet: null, driver: false, filters: { status: '', pay: '', type: '', date: '', comm: '' }, resend: {}, search: '', busy: '', toast: null,
   recs: null, recSel: {}, recDate: {}, open: {}, saveOk: true, storage: true, justDone: null, compare: null, online: null, syncErr: '', importPreview: null, confirm: null, tilesOk: null };
 const undoStack = [];
 
@@ -1424,7 +1485,16 @@ const price = b => C.finalPrice(b, S());
 /* Price change of Nov 2026 ($30/$60 -> $20/$40). Runs once per device (and on restoring an older backup). A standard price still at the old default moves to the new one; one you set yourself is left alone. Real bookings already on the device with no sheet price and no override keep the price they were booked at, stored as an override, so no agreed price changes silently. */
 const PRICE_REV = 2;
 function migratePrices() { const s = state.settings, was = { outdoor: s.priceOutdoor, indoor: s.priceIndoor }; if (s.priceOutdoor === 30) s.priceOutdoor = DEFAULTS.priceOutdoor; if (s.priceIndoor === 60) s.priceIndoor = DEFAULTS.priceIndoor; for (const b of (state.data.real.bookings || [])) { const k = b.service === 'indoor' ? 'indoor' : 'outdoor', now = k === 'indoor' ? s.priceIndoor : s.priceOutdoor; if (b.priceOverride == null && b.sheetPrice == null && was[k] !== now) { b.priceOverride = was[k]; if (b.src === 'sheet') { if (!b.dirty) b.dirty = {}; b.dirty.priceOverride = true; } } } s.priceRev = PRICE_REV; save(); }
-function adopt(s) { const rev = s.settings && s.settings.priceRev; state = s; state.settings = Object.assign({}, DEFAULTS, s.settings); if (!state.data.real) state.data.real = newData(); if (!state.geo) state.geo = {}; if (!(rev >= PRICE_REV)) migratePrices(); }
+function adopt(s) { const rev = s.settings && s.settings.priceRev; state = s; state.settings = Object.assign({}, DEFAULTS, s.settings); if (!state.data.real) state.data.real = newData(); if (!state.geo) state.geo = {}; if (!(rev >= PRICE_REV)) migratePrices(); migrateBookings(); }
+/* Older saved bookings (before multiple preferred dates and message tracking) are upgraded in place; nothing is dropped. */
+function migrateBookings() {
+  for (const key of ['real', 'demo']) { const d = state.data[key]; if (!d) continue;
+    for (const b of d.bookings || []) {
+      if (!Array.isArray(b.preferredDates)) { const ds = C.parseDates(b.preferredRaw, state.settings.seasonStart); b.preferredDates = ds.length ? ds : (b.preferredDate ? [b.preferredDate] : []); }
+      if (!b.comms) b.comms = {};
+      if (!Array.isArray(b.comms.log)) b.comms.log = [];
+    } }
+}
 function loadState() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -1434,6 +1504,7 @@ function loadState() {
     }
   } catch (e) { ui.storage = false; }
   if (state.dataset === 'demo' && !state.data.demo) state.dataset = 'real';
+  migrateBookings();
 }
 let saveTimer = null;
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 60); }
@@ -1617,7 +1688,7 @@ function importRows(rows, src) {
   const pv = previewRows(rows);
   const res = C.mergeImport(bookings(), pv.parsed, newId);
   D().bookings = res.bookings; D().headers = pv.headers; D().lastImport = Date.now();
-  for (const b of res.bookings) { if (!b.dirty) b.dirty = {}; if (!b.geo) { const g = Geo.cached(b.address); if (g) b.geo = { lat: g.lat, lng: g.lng, src: g.src, label: g.label, approx: !!g.approx }; } }
+  for (const b of res.bookings) { if (!b.dirty) b.dirty = {}; if (!b.comms) b.comms = { log: [] }; if (!b.geo) { const g = Geo.cached(b.address); if (g) b.geo = { lat: g.lat, lng: g.lng, src: g.src, label: g.label, approx: !!g.approx }; } }
   for (const d of Object.keys(D().routes)) reflow(d);
   save(); return res;
 }
@@ -1647,7 +1718,7 @@ function setStatus(b, status) {
 function setPaid(b, paid) { pushUndo(b.name + (paid ? ' paid' : ' unpaid')); b.paid = !!paid; b.paidAt = paid ? Date.now() : null; touch(b, 'paid'); save(); autoPush(); }
 function addBooking(f) {
   const b = { id: newId(), src: 'app', dirty: {}, geo: null, timestamp: '', name: f.name, phone: f.phone, address: f.address, service: f.service, oversized: !!f.oversized,
-    preferredDate: f.date || '', preferredRaw: '', payMethod: f.payMethod || '', instructions: f.instructions || '', confirmedDate: f.date || '', status: f.date ? 'Scheduled' : 'Pending',
+    preferredDate: f.date || '', preferredDates: f.date ? [f.date] : [], preferredRaw: '', comms: { log: [] }, payMethod: f.payMethod || '', instructions: f.instructions || '', confirmedDate: f.date || '', status: f.date ? 'Scheduled' : 'Pending',
     paid: false, notes: '', priceOverride: null, sheetPrice: null };
   b.key = C.bookingKey('', b.phone, b.name + '|' + b.id, b.address);
   const g = Geo.cached(b.address); if (g) b.geo = { lat: g.lat, lng: g.lng, src: g.src, label: g.label };
@@ -1804,7 +1875,7 @@ async function buildRecommendations(setBusy) {
   if (!home) throw new UserError(s.homeAddress ? 'Your start address couldn’t be located. Check it in Settings.' : 'Add your start address in Settings first.');
   if (!dump) throw new UserError('The disposal address couldn’t be located. Check it in Settings.');
   if (setBusy) setBusy('Comparing days…'); await sleep(30);
-  const conv = b => ({ id: b.id, name: b.name, pt: b.geo ? { lat: b.geo.lat, lng: b.geo.lng } : null, demand: C.treeSpaces(b, s), serviceMin: C.serviceMinutes(b, s), preferred: b.preferredDate });
+  const conv = b => ({ id: b.id, name: b.name, pt: b.geo ? { lat: b.geo.lat, lng: b.geo.lng } : null, demand: C.treeSpaces(b, s), serviceMin: C.serviceMinutes(b, s), preferred: (b.preferredDates && b.preferredDates.length) ? b.preferredDates : [b.preferredDate].filter(Boolean) });
   const days = {}; for (const b of live) if (b.status === 'Scheduled' && b.confirmedDate && b.geo) (days[b.confirmedDate] = days[b.confirmedDate] || []).push(conv(b));
   const pending = live.filter(b => b.status === 'Pending').sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp))).map(conv);
   ui.recs = C.recommend({ pending, days, dates: seasonDates(), home, dump, s, today: today() });
@@ -1831,21 +1902,98 @@ function makeDemo(kind) {
       geo: { lat: st[1] + (r() - 0.5) * 0.006, lng: st[2] + (r() - 0.5) * 0.007, src: 'demo', label: 'Demo coordinates' } };
     if (kind === 'season') {
       b.preferredDate = dates[Math.floor(r() * dates.length)];
+      b.preferredDates = [b.preferredDate];
+      if (r() < 0.35) { const extra = dates[Math.floor(r() * dates.length)]; if (extra !== b.preferredDate) b.preferredDates = [b.preferredDate, extra].sort(); }
+      b.preferredRaw = b.preferredDates.map(C.longDate).join(', ');
       const roll = r();
-      if (i < 3) { b.confirmedDate = firstOpen; b.status = 'Completed'; b.paid = i < 2; b.completedAt = 1; d.bookings.push(Object.assign(b, { key: C.bookingKey(b.timestamp, b.phone, b.name, b.address) })); continue; }
+      if (i < 3) { b.preferredDates = [firstOpen]; b.comms = { log: [] }; b.confirmedDate = firstOpen; b.status = 'Completed'; b.paid = i < 2; b.completedAt = 1; d.bookings.push(Object.assign(b, { key: C.bookingKey(b.timestamp, b.phone, b.name, b.address) })); continue; }
       if (i === 5) b.address = d.bookings[4].address, b.phone = d.bookings[4].phone, b.geo = Object.assign({}, d.bookings[4].geo);     // a duplicate request
       if (i === 9) { b.address = '99999 Nowhere Blvd, Atlanta, GA (demo invalid address)'; b.geo = null; b.geoFail = 'notfound'; }
       if (i === 9) { /* stays pending: shows how an unlocatable address is handled */ }
       else if (roll < 0.62) { b.confirmedDate = r() < 0.5 ? firstOpen : b.preferredDate; b.status = 'Scheduled'; if (b.confirmedDate < t) { b.status = 'Completed'; b.paid = r() < 0.8; } }
       else if (roll < 0.68) { b.status = 'Cancelled'; b.confirmedDate = b.preferredDate; }
-    } else { b.preferredDate = firstOpen; b.confirmedDate = firstOpen; b.status = 'Scheduled'; b.oversized = false; b.priceOverride = null; }
-    b.key = C.bookingKey(b.timestamp, b.phone, b.name, b.address);
+    } else { b.preferredDate = firstOpen; b.preferredDates = [firstOpen]; b.confirmedDate = firstOpen; b.status = 'Scheduled'; b.oversized = false; b.priceOverride = null; }
+    b.key = C.bookingKey(b.timestamp, b.phone, b.name, b.address); b.comms = { log: [] };
     d.bookings.push(b);
   }
   d.seq = n; return d;
 }
 function enterDemo(kind) { state.data.demo = makeDemo(kind); state.dataset = 'demo'; undoStack.length = 0; ui.recs = null; ui.driver = false; ui.sheet = null; saveNow(); }
 function exitDemo() { state.dataset = 'real'; state.data.demo = null; undoStack.length = 0; ui.recs = null; ui.driver = false; ui.sheet = null; saveNow(); }
+
+/* ---------- customer messages ----------
+   iOS can't tell a web page whether a text was actually sent, so every message has two steps:
+   "Open in Messages" (records that it was opened) and "Mark sent" (records that it went out).
+   Records live on the booking (b.comms) and in the device backup. Re-importing or syncing the sheet never touches them. */
+const COMM = {
+  confirm: { label: 'Confirmation', past: 'Confirmation sent' },
+  remind: { label: 'Reminder', past: 'Reminder sent' },
+  complete: { label: 'Completion text', past: 'Completion text sent' }
+};
+const tomorrow = () => C.addDays(today(), 1);
+const comms = b => { if (!b.comms) b.comms = { log: [] }; if (!b.comms.log) b.comms.log = []; return b.comms; };
+/* Estimated pickup window from the stop's arrival on that day's optimized route. */
+function windowFor(b) {
+  const r = b.confirmedDate && getRoute(b.confirmedDate); if (!r || !r.plan || r.started) return null;
+  const st = r.plan.stops.find(x => x.type === 'pickup' && x.id === b.id); if (!st) return null;
+  const w = C.pickupWindow(st.arrive, r.plan.totals.startMin, +S().windowMin || 120); if (w) w.approx = !!r.approx; return w;
+}
+/* One status per message type: na | later | due | changed | sent | noWindow */
+function commState(b, type) {
+  const c = comms(b)[type] || {};
+  if (type === 'confirm') {
+    if (b.status !== 'Scheduled' || !b.confirmedDate) return c.sentAt ? 'sent' : 'na';
+    if (!c.sentAt) return 'due';
+    return c.for === b.confirmedDate ? 'sent' : 'changed';
+  }
+  if (type === 'remind') {
+    if (c.sentAt && c.for === b.confirmedDate) return 'sent';
+    if (b.status !== 'Scheduled' || !b.confirmedDate) return 'na';
+    if (b.confirmedDate > tomorrow()) return 'later';
+    if (b.confirmedDate < tomorrow()) return 'na';
+    return windowFor(b) ? 'due' : 'noWindow';
+  }
+  if (b.status !== 'Completed') return 'na';
+  return c.sentAt ? 'sent' : 'due';
+}
+function commText(b, type) {
+  const s = S(), p = price(b);
+  if (type === 'confirm') return C.MSG.confirm(b, s, p);
+  if (type === 'remind') { const w = windowFor(b); return w ? C.MSG.remind(b, s, w.text) : ''; }
+  return C.MSG.complete(b, s, p);
+}
+const isAndroid = () => /android/i.test(navigator.userAgent || '');
+function commLink(b, type) { const t = commText(b, type); return t ? C.smsLink(b.phone, t, isAndroid()) : ''; }
+function queue(type) {
+  const live = bookings().filter(b => b.status !== 'Cancelled');
+  const want = type === 'remind' ? ['due', 'noWindow'] : ['due', 'changed'];
+  return live.filter(b => want.includes(commState(b, type))).sort((a, b) => (a.confirmedDate || '').localeCompare(b.confirmedDate || '') || (type === 'remind' ? (((windowFor(a) || {}).start || 0) - ((windowFor(b) || {}).start || 0)) : 0) || a.name.localeCompare(b.name));
+}
+function commCounts() { return { confirm: queue('confirm').length, remind: queue('remind').length, complete: queue('complete').length }; }
+function noteOpened(b, type) {
+  const c = comms(b), at = Date.now(), text = commText(b, type);
+  c.log.push({ type, action: 'opened', at, text });
+  state.commOpen = { dataset: state.dataset, id: b.id, type, at, for: b.confirmedDate || '' };
+  saveNow();
+}
+function markSent(b, type) {
+  pushUndo(COMM[type].past + ': ' + b.name);
+  const c = comms(b), at = Date.now(), w = type === 'remind' ? windowFor(b) : null;
+  c[type] = { sentAt: at, for: b.confirmedDate || '', window: w ? w.text : undefined, paidAtSend: type === 'complete' ? !!b.paid : undefined };
+  c.log.push({ type, action: 'sent', at, text: commText(b, type) });
+  if (state.commOpen && state.commOpen.id === b.id && state.commOpen.type === type) state.commOpen = null;
+  saveNow();
+}
+function unmarkSent(b, type) {
+  pushUndo('Unmark ' + COMM[type].label.toLowerCase() + ': ' + b.name);
+  const c = comms(b); delete c[type]; c.log.push({ type, action: 'unmarked', at: Date.now() }); saveNow();
+}
+function clearOpen() { state.commOpen = null; saveNow(); }
+/* A message opened but never marked: asked about when you come back to the app (kept for 12 hours, across restarts). */
+function pendingOpen() {
+  const o = state.commOpen; if (!o || o.dataset !== state.dataset || Date.now() - o.at > 12 * 3600e3) return null;
+  const b = byId(o.id); if (!b || commState(b, o.type) === 'sent') return null; return Object.assign({ b }, o);
+}
 
 /* app-ui.js — rendering, map, events. Reads/writes state only through app-data.js. */
 'use strict';
@@ -1887,6 +2035,55 @@ const smsBtn = (b, label, cls, body) => { const u = C.smsLink(b.phone, body); re
 function dateOptions(sel, noneLabel) {
   return (noneLabel ? '<option value="">' + esc(noneLabel) + '</option>' : '') + seasonDates().map(d => '<option value="' + d + '"' + (d === sel ? ' selected' : '') + '>' + F.date(d) + '</option>').join('');
 }
+const prefsTxt = b => (b.preferredDates && b.preferredDates.length ? b.preferredDates.map(d => F.date(d)).join(' or ') : esc(b.preferredRaw || 'no date given'));
+const sentAt = ts => { const d = new Date(ts); return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + clock(ts); };
+const COMM_PILL = { due: ['orange', ' due'], changed: ['orange', ': date changed, resend'], noWindow: ['orange', ' due (needs route)'] };
+function commPills(b) {
+  let h = '';
+  for (const t of ['confirm', 'remind', 'complete']) { const st = commState(b, t);
+    if (COMM_PILL[st]) h += '<span class="pill ' + COMM_PILL[st][0] + '">' + COMM[t].label + COMM_PILL[st][1] + '</span>';
+    else if (st === 'sent') h += '<span class="pill green">✓ ' + COMM[t].label + '</span>'; }
+  return h;
+}
+/* One message row: status, the text, and the two-step Open in Messages / Mark sent controls. */
+function commBlock(b, type, big) {
+  const st = commState(b, type), c = comms(b)[type] || {}, po = pendingOpen(), opened = po && po.id === b.id && po.type === type, key = b.id + ':' + type;
+  const cls = big ? 'btn big' : 'btn sm';
+  let status, ctl = '';
+  if (st === 'na') return '';
+  if (st === 'later') return '<div class="msgrow"><div class="row"><span class="strong">' + COMM[type].label + '</span><span class="pill">Day before pickup</span></div></div>';
+  if (st === 'noWindow') return '<div class="msgrow"><div class="row"><span class="strong">' + COMM[type].label + '</span><span class="pill orange">Needs route</span></div><div class="small muted">The pickup window comes from tomorrow\u2019s optimized route.</div><button class="' + cls + '" data-act="optTomorrow">Optimize tomorrow\u2019s route</button></div>';
+  const text = commText(b, type), link = commLink(b, type), w = type === 'remind' ? windowFor(b) : null;
+  if (!link) return '<div class="msgrow"><div class="row"><span class="strong">' + COMM[type].label + '</span><span class="pill red">No phone number</span></div></div>';
+  const openA = (label, primary) => '<a class="' + cls + (primary ? ' primary' : '') + '" href="' + esc(link) + '" data-act="commOpen" data-id="' + b.id + '" data-type="' + type + '">' + ic('msg') + label + '</a>';
+  if (st === 'sent') {
+    status = '<span class="pill green">Sent ' + sentAt(c.sentAt) + '</span>';
+    ctl = ui.resend[key] ? '<div class="banner warn"><span>Already sent. Only open it again if the first one didn\u2019t go through.</span></div><div class="wrapflex">' + openA('Open again', false) + '<button class="btn sm" data-act="commUnmark" data-id="' + b.id + '" data-type="' + type + '">Mark not sent</button></div>'
+      : '<button class="btn sm ghost" data-act="commAgain" data-id="' + b.id + '" data-type="' + type + '">Send again…</button>';
+  } else if (opened) {
+    status = '<span class="pill blue">Opened ' + clock(po.at) + '</span>';
+    ctl = '<div class="small strong">Did it send?</div><div class="grid2"><button class="' + cls + ' good" data-act="commSent" data-id="' + b.id + '" data-type="' + type + '">' + ic('check') + 'Mark sent</button><button class="' + cls + '" data-act="commNotSent">Not sent</button></div>' + openA('Open again', false);
+  } else {
+    status = '<span class="pill orange">' + (st === 'changed' ? 'Date changed since last text' : 'Not sent') + '</span>';
+    ctl = openA(type === 'confirm' ? 'Send Confirmation' : type === 'remind' ? 'Send Reminder' : 'Send Completion', true) + '<button class="btn sm ghost" data-act="commSent" data-id="' + b.id + '" data-type="' + type + '">Already sent it? Mark sent</button>';
+  }
+  return '<div class="msgrow"><div class="row"><span class="strong">' + COMM[type].label + '</span>' + status + '</div>'
+    + (w ? '<div class="small muted">Window ' + esc(w.text) + (w.approx ? ' (from approximate times)' : '') + ' · route ETA based</div>' : '')
+    + '<div class="msgbox">' + esc(text) + '</div>' + ctl + '</div>';
+}
+function sheetQueue() {
+  const sh = ui.sheet, kind = sh.kind, list = queue(kind).filter(b => !sh.skipped.includes(b.id)), b = list[0];
+  const head = '<div class="grab"></div><div class="row"><h3>' + { confirm: 'Send confirmations', remind: 'Send tomorrow\u2019s reminders', complete: 'Send completion texts' }[kind] + '</h3><button class="btn sm ghost" data-act="closeSheet" aria-label="Close">' + ic('x') + '</button></div>';
+  if (!b) return head + '<div class="banner good"><span><b>All done.</b> ' + (sh.done ? sh.done + ' marked sent.' : 'Nothing waiting.') + (sh.skipped.length ? ' ' + sh.skipped.length + ' skipped for now.' : '') + '</span></div><button class="btn primary big" data-act="closeSheet">Close</button>';
+  return head + '<div class="small muted">' + list.length + ' left · ' + (sh.done || 0) + ' sent this round. Send it in Messages, come back here, then tap Mark sent.</div>'
+    + '<div class="card col"><div class="row"><b>' + esc(b.name) + '</b><span class="price">' + F.$(price(b)) + '</span></div><div class="small muted">' + esc(C.fmtPhone(b.phone)) + ' · ' + F.date(b.confirmedDate) + ' · ' + (b.service === 'indoor' ? 'Indoor' : 'Outdoor') + (kind === 'complete' ? ' · ' + (b.paid ? 'Paid' : 'Unpaid') : '') + '</div></div>'
+    + commBlock(b, kind, true) + '<button class="btn" data-act="qSkip" data-id="' + b.id + '">Skip for now</button>';
+}
+function sheetDidSend() {
+  const po = pendingOpen(); if (!po) return '';
+  return '<div class="grab"></div><h3>Did the text to ' + esc(po.b.name) + ' send?</h3><div class="small muted">' + COMM[po.type].label + ', opened ' + clock(po.at) + '. Messages doesn\u2019t tell the app, so confirm it here.</div>'
+    + '<div class="grid2"><button class="btn big good" data-act="commSent" data-id="' + po.b.id + '" data-type="' + po.type + '">' + ic('check') + 'Yes, mark sent</button><button class="btn big" data-act="commNotSent">Not sent</button></div><button class="btn sm ghost" data-act="open" data-id="' + po.b.id + '">Open booking</button>';
+}
 function banners() {
   let h = '';
   if (!ui.saveOk) h += '<div class="banner bad"><span><b>Not saved.</b> This browser is blocking storage, so changes will be lost when you close the app. Use Settings → Back up now.</span></div>';
@@ -1913,6 +2110,9 @@ function vDash() {
   h += '<div class="card col"><div class="row"><div><div class="eyebrow">' + (inSeason ? 'Today' : 'Next pickup day') + ' · ' + F.date(rd) + '</div><div class="strong" style="font-size:19px">' + (inSeason ? st.today : dayStats(rd).count) + ' pickups · ' + (inSeason ? st.todayDone : dayStats(rd).done) + ' done</div></div><span class="price" style="font-size:19px">' + F.$(dayStats(rd).revenue) + '</span></div>'
     + '<div class="grid2"><button class="btn primary" data-act="optToday">' + ic('route') + 'Optimize Today’s Route</button><button class="btn' + (going ? ' good' : '') + '" data-act="continue"' + (going ? '' : ' disabled') + '>' + ic('truck') + 'Continue Current Route</button>'
     + '<button class="btn" data-act="refresh">' + ic('refresh') + 'Refresh Bookings</button><button class="btn" data-act="tab" data-tab="sched">' + ic('cal') + 'Schedule Customers' + (st.pending ? ' (' + st.pending + ')' : '') + '</button></div></div>';
+  const cc = commCounts(), noWin = queue('remind').filter(b => commState(b, 'remind') === 'noWindow').length;
+  const crow = (kind, label, n, sub) => '<div class="row commrow"><div class="grow"><div class="strong">' + label + '</div>' + (sub ? '<div class="small muted">' + sub + '</div>' : '') + '</div><span class="count' + (n ? ' due' : '') + '">' + n + '</span><button class="btn sm' + (n ? ' primary' : '') + '" data-act="queue" data-kind="' + kind + '"' + (n ? '' : ' disabled') + '>Start</button></div>';
+  h += '<h2>Communications</h2><div class="card col" style="gap:10px">' + crow('confirm', 'Confirmations pending', cc.confirm) + crow('remind', 'Tomorrow\u2019s reminders pending', cc.remind, F.date(tomorrow()) + (noWin ? ' · ' + noWin + ' need tomorrow\u2019s route first' : '')) + crow('complete', 'Completion texts pending', cc.complete) + '</div>';
   h += '<h2>Bookings</h2><div class="stats">' + cell(st.total, 'Booking requests') + cell(st.pending, 'Pending') + cell(st.confirmed, 'Confirmed pickups') + cell(st.today, 'Scheduled today') + cell(st.completed, 'Completed') + cell(st.remaining, 'Remaining')
     + cell(st.outdoor, 'Outdoor pickups') + cell(st.indoor, 'Indoor removals') + '</div>';
   h += '<h2>Money</h2><div class="stats three">' + cell(F.$(st.expected), 'Expected revenue') + cell(F.$(st.collected), 'Payments collected') + cell(F.$(st.outstanding), 'Outstanding (picked up, unpaid)') + '</div>';
@@ -1932,7 +2132,8 @@ function filtered() {
     if (f.status && b.status !== f.status) return false;
     if (f.pay && (f.pay === 'Paid') !== !!b.paid) return false;
     if (f.type && b.service !== f.type) return false;
-    if (f.date && b.confirmedDate !== f.date && !(b.status === 'Pending' && b.preferredDate === f.date)) return false;
+    if (f.date && b.confirmedDate !== f.date && !(b.status === 'Pending' && (b.preferredDates || [b.preferredDate]).includes(f.date))) return false;
+    if (f.comm && !['confirm', 'remind', 'complete'].some(t => ['due', 'changed', 'noWindow'].includes(commState(b, t)))) return false;
     if (q && !((b.name + ' ' + b.address + ' ' + (b.notes || '') + ' ' + (b.instructions || '')).toLowerCase().includes(q) || (qd.length >= 3 && C.digits(b.phone).includes(qd)))) return false;
     return true;
   }).sort((a, b) => (a.confirmedDate || a.preferredDate || '9').localeCompare(b.confirmedDate || b.preferredDate || '9') || a.name.localeCompare(b.name));
@@ -1940,8 +2141,8 @@ function filtered() {
 function bookingCard(b, dups) {
   return '<button class="card bk" data-act="open" data-id="' + b.id + '"><div class="row"><span class="name">' + esc(b.name || 'No name') + '</span><span class="price">' + F.$(price(b)) + '</span></div>'
     + '<div class="addr small">' + esc(b.address) + '</div><div class="pills">' + statusPill(b) + payPill(b) + typePills(b) + (b.payMethod ? '<span class="pill">' + esc(b.payMethod) + '</span>' : '')
-    + (dups.has(b.id) ? '<span class="pill orange">Possible duplicate</span>' : '') + (!b.geo && b.geoFail === 'notfound' ? '<span class="pill red">Address not found</span>' : '') + (b.src === 'app' ? '<span class="pill">Added in app</span>' : '') + '</div>'
-    + '<div class="small muted">Wants ' + (b.preferredDate ? F.date(b.preferredDate) : esc(b.preferredRaw || 'no date given')) + ' · Confirmed ' + (b.confirmedDate ? F.date(b.confirmedDate) : 'not yet') + ' · ' + esc(C.fmtPhone(b.phone)) + '</div>'
+    + commPills(b) + (dups.has(b.id) ? '<span class="pill orange">Possible duplicate</span>' : '') + (!b.geo && b.geoFail === 'notfound' ? '<span class="pill red">Address not found</span>' : '') + (b.src === 'app' ? '<span class="pill">Added in app</span>' : '') + '</div>'
+    + '<div class="small muted">Wants ' + prefsTxt(b) + ' · Confirmed ' + (b.confirmedDate ? F.date(b.confirmedDate) : 'not yet') + ' · ' + esc(C.fmtPhone(b.phone)) + '</div>'
     + (b.instructions ? '<div class="small">' + esc(b.instructions) + '</div>' : '') + '</button>';
 }
 function bookingList() { const list = filtered(), dups = C.findPossibleDuplicates(bookings()); return '<div class="small muted">' + list.length + ' of ' + bookings().length + ' bookings</div>' + (list.map(b => bookingCard(b, dups)).join('') || '<div class="card muted">Nothing matches these filters.</div>'); }
@@ -1949,18 +2150,18 @@ function vBook() {
   const f = ui.filters, chip = (g, v, l) => '<button class="chip" data-act="filter" data-g="' + g + '" data-v="' + v + '" aria-pressed="' + (f[g] === v) + '">' + l + '</button>';
   return '<div class="top"><h1>Bookings</h1><button class="btn sm primary" data-act="addForm">' + ic('plus') + 'Add pickup</button></div>' + banners()
     + '<input class="search" id="search" type="search" placeholder="Search name, address, phone" value="' + esc(ui.search) + '" aria-label="Search bookings">'
-    + '<div class="chips">' + chip('status', 'Pending', 'Pending') + chip('status', 'Scheduled', 'Scheduled') + chip('status', 'Completed', 'Completed') + chip('status', 'Cancelled', 'Cancelled') + chip('pay', 'Paid', 'Paid') + chip('pay', 'Unpaid', 'Unpaid') + chip('type', 'outdoor', 'Outdoor') + chip('type', 'indoor', 'Indoor') + '</div>'
+    + '<div class="chips">' + chip('status', 'Pending', 'Pending') + chip('status', 'Scheduled', 'Scheduled') + chip('status', 'Completed', 'Completed') + chip('status', 'Cancelled', 'Cancelled') + chip('pay', 'Paid', 'Paid') + chip('pay', 'Unpaid', 'Unpaid') + chip('type', 'outdoor', 'Outdoor') + chip('type', 'indoor', 'Indoor') + chip('comm', 'needs', 'Needs a text') + '</div>'
     + '<div class="field"><label for="fdate">Pickup date</label><select id="fdate" data-filter="date">' + dateOptions(f.date, 'All dates') + '</select></div><div id="blist" class="col" style="gap:10px">' + bookingList() + '</div>';
 }
 function sheetBooking(b) {
   const s = S(), std = b.service === 'indoor' ? s.priceIndoor : s.priceOutdoor, dup = C.findPossibleDuplicates(bookings()).has(b.id);
-  const confirmMsg = b.confirmedDate ? 'Hi ' + (b.name || '').split(' ')[0] + ', your Christmas tree pickup is confirmed for ' + F.date(b.confirmedDate) + '. Total is ' + F.$(price(b)) + (b.payMethod ? ' by ' + b.payMethod : '') + '. Thanks!' : '';
   return '<div class="grab"></div><div class="row"><h3>' + esc(b.name || 'No name') + '</h3><button class="btn sm ghost" data-act="closeSheet" aria-label="Close">' + ic('x') + '</button></div>'
     + '<div class="pills">' + statusPill(b) + payPill(b) + typePills(b) + (dup ? '<span class="pill orange">Possible duplicate</span>' : '') + (b.src === 'demo' ? '<span class="pill orange">Demo</span>' : '') + '</div>'
-    + '<dl class="kv"><dt>Address</dt><dd>' + esc(b.address) + '</dd><dt>Phone</dt><dd>' + esc(C.fmtPhone(b.phone)) + '</dd><dt>Wants</dt><dd>' + (b.preferredDate ? F.date(b.preferredDate) : esc(b.preferredRaw || '—')) + '</dd><dt>Pays by</dt><dd>' + esc(b.payMethod || '—') + '</dd>'
+    + '<dl class="kv"><dt>Address</dt><dd>' + esc(b.address) + '</dd><dt>Phone</dt><dd>' + esc(C.fmtPhone(b.phone)) + '</dd><dt>Wants</dt><dd>' + prefsTxt(b) + '</dd><dt>Pays by</dt><dd>' + esc(b.payMethod || '—') + '</dd>'
     + '<dt>Final price</dt><dd class="price">' + F.$(price(b)) + (b.priceOverride != null ? ' <span class="muted small">(override; standard ' + F.$(std) + ')</span>' : '') + '</dd><dt>Instructions</dt><dd>' + esc(b.instructions || '—') + '</dd>'
     + (b.timestamp ? '<dt>Submitted</dt><dd>' + esc(b.timestamp) + '</dd>' : '') + '<dt>Map position</dt><dd>' + (b.geo ? 'Located (' + esc(b.geo.src) + ')' + (b.geo.approx ? ' — street level only, check the pin' : '') : b.geoFail === 'notfound' ? '<span style="color:var(--red)">Address not found. Fix it below.</span>' : 'Not located yet') + '</dd></dl>'
-    + '<div class="grid2">' + navLink(b.address, 'Navigate', 'primary') + smsBtn(b, 'Text Customer') + '</div>' + (confirmMsg ? smsBtn(b, 'Text with confirmation drafted', 'sm ghost', confirmMsg) : '')
+    + '<div class="grid2">' + navLink(b.address, 'Navigate', 'primary') + smsBtn(b, 'Text Customer') + '</div>'
+    + (['confirm', 'remind', 'complete'].map(t => commBlock(b, t)).join('') ? '<h2 style="margin:6px 0 0">Messages</h2>' + ['confirm', 'remind', 'complete'].map(t => commBlock(b, t)).join('') : '')
     + '<div class="grid2"><div class="field"><label for="bdate">Confirmed pickup date</label><select id="bdate" data-bset="confirmedDate">' + dateOptions(b.confirmedDate, 'Not confirmed') + '</select></div>'
     + '<div class="field"><label for="bprice">Price override ($)</label><input id="bprice" type="number" inputmode="decimal" min="0" step="1" data-bset="priceOverride" value="' + (b.priceOverride == null ? '' : b.priceOverride) + '" placeholder="Standard ' + F.$(b.sheetPrice != null ? b.sheetPrice : std) + '"></div></div>'
     + '<div class="grid2">' + (b.status === 'Completed' ? '<button class="btn" data-act="bstatus" data-v="Scheduled">Reopen pickup</button>' : '<button class="btn good" data-act="bstatus" data-v="Completed"' + (b.status === 'Cancelled' ? ' disabled' : '') + '>' + ic('check') + 'Mark Completed</button>')
@@ -1971,6 +2172,7 @@ function sheetBooking(b) {
     + '<div class="grid2"><div class="field"><label for="bsvc">Service</label><select id="bsvc" data-bset="service"><option value="outdoor"' + (b.service !== 'indoor' ? ' selected' : '') + '>Outdoor pickup</option><option value="indoor"' + (b.service === 'indoor' ? ' selected' : '') + '>Indoor removal</option></select></div>'
     + '<div class="field"><label for="bsize">Tree size</label><select id="bsize" data-bset="oversized"><option value="0"' + (b.oversized ? '' : ' selected') + '>Standard</option><option value="1"' + (b.oversized ? ' selected' : '') + '>Over 10 ft</option></select></div></div>'
     + '<div class="field"><label for="bmin">Minutes at this stop</label><input id="bmin" type="number" inputmode="numeric" min="0" data-bset="serviceMin" value="' + (b.serviceMin == null ? '' : b.serviceMin) + '" placeholder="Standard ' + C.serviceMinutes(Object.assign({}, b, { serviceMin: null }), s) + '"></div></div></details>'
+    + (comms(b).log.length ? '<details><summary>Message history (' + comms(b).log.length + ')</summary><div class="col small" style="padding-top:6px">' + comms(b).log.slice().reverse().map(l => '<div><b>' + COMM[l.type].label + '</b> ' + { opened: 'opened in Messages', sent: 'marked sent', unmarked: 'marked not sent' }[l.action] + ' · ' + sentAt(l.at) + '</div>').join('') + '</div></details>' : '')
     + (b.status === 'Cancelled' ? '<button class="btn" data-act="bstatus" data-v="' + (b.confirmedDate ? 'Scheduled' : 'Pending') + '">Restore pickup</button>' : '<button class="btn danger ghost" data-act="bstatus" data-v="Cancelled">Cancel this pickup</button>');
 }
 function sheetAdd() {
@@ -1995,10 +2197,10 @@ function vSched() {
     h += recs.map(r => { const b = byId(r.id); if (!b || b.status !== 'Pending') return ''; const pick = ui.recDate[r.id] || r.recommended, o = (r.options || []).find(x => x.date === pick);
       return '<div class="card col"><div class="row"><label class="row" style="gap:10px;justify-content:flex-start">' + (r.recommended ? '<input type="checkbox" class="check" data-recsel="' + r.id + '"' + (ui.recSel[r.id] !== false ? ' checked' : '') + ' aria-label="Select ' + esc(b.name) + '">' : '') + '<b>' + esc(b.name) + '</b></label><span class="price">' + F.$(price(b)) + '</span></div>'
         + '<div class="small muted addr">' + esc(b.address) + '</div><div class="pills">' + typePills(b) + '</div>'
-        + (r.recommended ? '<dl class="kv"><dt>Requested</dt><dd>' + (r.requested ? F.date(r.requested) : esc(b.preferredRaw || 'no date')) + '</dd><dt>Recommended</dt><dd><b style="color:var(--' + (r.changed ? 'orange' : 'green') + ')">' + F.date(r.recommended) + '</b></dd>'
+        + (r.recommended ? '<dl class="kv"><dt>Requested</dt><dd>' + (r.requested && r.requested.length ? r.requested.map(d => F.date(d)).join(' or ') : esc(b.preferredRaw || 'no date')) + '</dd><dt>Recommended</dt><dd><b style="color:var(--' + (r.changed ? 'orange' : 'green') + ')">' + F.date(r.recommended) + '</b></dd>'
           + '<dt>Why</dt><dd>' + esc(r.reason) + '</dd><dt>Nearby that day</dt><dd>' + (r.nearby.length ? r.nearby.map(n => esc(n.name) + ' (' + F.d(n.m) + (n.tentative ? ', pending' : '') + ')').join(', ') : 'No one within 0.6 mi') + '</dd>'
           + '<dt>Added time</dt><dd>about ' + F.dur(o ? o.addMin : r.addMin) + ' (estimate)</dd><dt>Day becomes</dt><dd>' + (o ? o.stops : r.after.stops) + ' stops, about ' + F.dur(o ? o.workMin : r.after.workMin) + (pick === r.recommended ? ', ' + r.after.trees + ' of ' + S().capacity + ' truck spaces' + (r.after.disposals > 1 ? ' (' + r.after.disposals + ' disposal trips)' : '') : '') + ((o ? o.over : r.over) ? ' — over your daily limit' : '') + '</dd></dl>'
-          + '<div class="row"><select class="grow" style="min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px" data-recdate="' + r.id + '" aria-label="Pickup date for ' + esc(b.name) + '">' + r.options.map(x => '<option value="' + x.date + '"' + (x.date === pick ? ' selected' : '') + '>' + F.date(x.date) + ' · +' + F.dur(x.addMin) + (x.date === r.requested ? ' · requested' : '') + '</option>').join('') + '</select><button class="btn primary" data-act="approve" data-id="' + r.id + '">Approve</button></div>'
+          + '<div class="row"><select class="grow" style="min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px" data-recdate="' + r.id + '" aria-label="Pickup date for ' + esc(b.name) + '">' + r.options.map(x => '<option value="' + x.date + '"' + (x.date === pick ? ' selected' : '') + '>' + F.date(x.date) + ' · +' + F.dur(x.addMin) + ((r.requested || []).includes(x.date) ? ' · requested' : '') + '</option>').join('') + '</select><button class="btn primary" data-act="approve" data-id="' + r.id + '">Approve</button></div>'
           : '<div class="banner warn"><span>' + esc(r.reason) + '</span></div><button class="btn sm" data-act="open" data-id="' + r.id + '">Open booking</button>') + '</div>'; }).join('');
     if (sel.length > 1) h += '<div class="actionbar"><div class="tot"><b>' + sel.length + '</b><span>selected</span></div><button class="btn primary" data-act="approveSel">Approve selected</button></div>';
   }
@@ -2052,6 +2254,7 @@ function vRoutes() {
       h += '<div class="card col"><b>' + (ui.compare.note === 'same' ? 'No faster route found' : dt > 0.5 ? 'New route saves about ' + F.dur(dt) + (dm > 50 ? ' and ' + F.d(dm) : '') : dt < -0.5 ? 'New route is about ' + F.dur(-dt) + ' longer' : 'New route takes the same time') + '</b><span class="small muted">Previous: ' + F.dur(p.workMin) + ', ' + F.d(p.driveM) + ', ' + p.customers + ' stops. New: ' + F.dur(T.workMin) + ', ' + F.d(T.driveM) + ', ' + T.customers + ' stops.' + (r.candidates && r.candidates.length ? ' Compared ' + r.candidates.length + ' starting routes: ' + r.candidates.map(c => c.name + ' ' + F.dur(c.cost / 60)).join(', ') + '.' : '') + '</span>'
         + '<div class="grid2"><button class="btn primary sm" data-act="keepNew">Keep new route</button><button class="btn sm" data-act="restorePrev">Use previous</button></div></div>'; }
   }
+  if (plan && date === tomorrow() && !r.started) { const rq = queue('remind').filter(b => b.confirmedDate === date && commState(b, 'remind') === 'due').length; if (rq) h += '<div class="banner info"><span><b>' + rq + ' reminder' + (rq > 1 ? 's' : '') + ' ready</b> with pickup windows from this route.</span><button class="btn sm primary" data-act="queue" data-kind="remind">Send reminders</button></div>'; }
   const unl = elig.filter(b => !b.geo), unr = unrouted(date), sk = r ? r.skipped.map(byId).filter(b => b && b.status === 'Scheduled' && b.confirmedDate === date) : [];
   if (plan && unl.length) h += '<div class="banner bad"><span><b>Not on the route:</b> ' + unl.map(b => esc(b.name)).join(', ') + '. ' + (unl.some(b => b.geoFail === 'offline') ? 'Addresses couldn’t be looked up (no connection).' : 'Address not found.') + '</span><button class="btn sm" data-act="open" data-id="' + unl[0].id + '">Fix</button></div>';
   if (unr.length) h += '<div class="banner warn"><span><b>' + unr.length + ' new pickup' + (unr.length > 1 ? 's' : '') + ' not on this route yet:</b> ' + unr.map(b => esc(b.name)).join(', ') + '.</span><button class="btn sm" data-act="' + (r.started ? 'reopt' : 'optimize') + '">Add</button></div>';
@@ -2090,7 +2293,12 @@ function vDriver() {
   let body, btns;
   if (jd) {
     body = '<div class="banner good"><span><b>Picked up.</b> ' + esc(jd.name) + '</span></div><div class="card col"><div class="row"><span class="strong">Payment</span><span class="price" style="font-size:22px">' + F.$(price(jd)) + '</span></div><div class="pills">' + payPill(jd) + (jd.payMethod ? '<span class="pill">' + esc(jd.payMethod) + '</span>' : '') + '</div></div>' + loadCard + tools;
-    btns = '<button class="btn big ' + (jd.paid ? '' : 'good') + '" data-act="dpaid" data-id="' + jd.id + '">' + (jd.paid ? 'Paid ✓ (tap to undo)' : 'Mark Paid') + '</button><button class="btn big primary" data-act="next">Next Stop</button>';
+    const cs = commState(jd, 'complete'), po = pendingOpen(), opened = po && po.id === jd.id && po.type === 'complete', link = commLink(jd, 'complete');
+    body += '<div class="card col"><div class="row"><span class="strong">Completion text</span>' + (cs === 'sent' ? '<span class="pill green">Sent ' + clock(comms(jd).complete.sentAt) + '</span>' : opened ? '<span class="pill blue">Opened ' + clock(po.at) + '</span>' : '<span class="pill orange">Not sent</span>') + '</div><div class="msgbox">' + esc(commText(jd, 'complete')) + '</div>' + (jd.paid ? '' : '<div class="small muted">Mark Paid first if they already paid, so the text doesn\u2019t ask for money.</div>') + '</div>';
+    btns = '<button class="btn big ' + (jd.paid ? '' : 'good') + '" data-act="dpaid" data-id="' + jd.id + '">' + (jd.paid ? 'Paid ✓ (tap to undo)' : 'Mark Paid') + '</button>'
+      + (cs === 'sent' ? '' : opened ? '<div class="grid2"><button class="btn big good" data-act="commSent" data-id="' + jd.id + '" data-type="complete">' + ic('check') + 'Mark sent</button><a class="btn big" href="' + esc(link) + '" data-act="commOpen" data-id="' + jd.id + '" data-type="complete">Open again</a></div>'
+        : link ? '<a class="btn big' + (jd.paid ? ' primary' : '') + '" href="' + esc(link) + '" data-act="commOpen" data-id="' + jd.id + '" data-type="complete">' + ic('msg') + 'Send Completion</a>' : '')
+      + '<button class="btn big ' + (cs === 'sent' || !link ? 'primary' : '') + '" data-act="next">Next Stop</button>';
   } else if (!cur) {
     const day = bookings().filter(b => b.confirmedDate === date && b.status === 'Completed');
     body = '<div class="card col"><div class="who">Route complete</div><dl class="kv"><dt>Picked up</dt><dd>' + day.length + '</dd><dt>Collected</dt><dd>' + F.$(day.filter(b => b.paid).reduce((a, b) => a + price(b), 0)) + '</dd><dt>Still owed</dt><dd>' + F.$(day.filter(b => !b.paid).reduce((a, b) => a + price(b), 0)) + '</dd></dl></div>' + (load ? loadCard : '') + tools;
@@ -2131,6 +2339,7 @@ function vSet() {
     + '<h2>Truck</h2><div class="card col"><div class="grid3">' + f('capacity', 'Truck capacity (spaces)', 'number') + f('standardSpaces', 'Standard tree', 'number') + f('oversizedSpaces', 'Oversized tree', 'number') + '</div><div class="hint">Capacity is an estimate. What loads safely on the day always wins; adjust the load in Driver Mode.</div></div>'
     + '<h2>Time</h2><div class="card col"><div class="grid3">' + f('outdoorMin', 'Outdoor pickup (min)', 'number') + f('indoorMin', 'Indoor removal (min)', 'number') + f('disposalMin', 'Disposal (min)', 'number') + '</div><div class="grid2">' + f('startTime', 'Default start time', 'time') + f('maxHours', 'Max working hours per day', 'number') + '</div></div>'
     + '<h2>Prices and season</h2><div class="card col"><div class="grid2">' + f('priceOutdoor', 'Outdoor pickup ($)', 'number') + f('priceIndoor', 'Indoor removal ($)', 'number') + f('seasonStart', 'First pickup day', 'date') + f('seasonEnd', 'Last pickup day', 'date') + '</div><div class="hint">A price in your sheet, or an override, replaces the standard price.</div></div>'
+    + '<h2>Customer messages</h2><div class="card col"><div class="grid2">' + f('ownerName', 'Your first name', 'text') + f('businessName', 'Business name', 'text') + f('venmoHandle', 'Venmo username (optional)', 'text', 'placeholder="added when Venmo is owed" autocomplete="off"') + f('windowMin', 'Pickup window length (minutes)', 'number') + '</div><div class="hint">Texts open in Messages for you to send. Nothing is sent automatically, and no SMS service or account is used.</div></div>'
     + '<h2>Navigation and display</h2><div class="card col">' + sel('navApp', 'Navigation application', [['apple', 'Apple Maps'], ['apple-legacy', 'Apple Maps (older link format)'], ['google', 'Google Maps']]) + '<div class="grid2">' + sel('units', 'Distance units', [['mi', 'Miles'], ['km', 'Kilometers']]) + sel('theme', 'Appearance', [['dark', 'Dark'], ['light', 'Light']]) + '</div>' + f('maxNavStops', 'Stops per full-route Maps link', 'number') + '</div>'
     + '<h2>Bookings data</h2><div class="card col"><div class="small muted">' + bookings().length + ' bookings on this device' + (d.lastImport ? ' · last import ' + new Date(d.lastImport).toLocaleString() : '') + (d.lastSync ? ' · last sheet sync ' + new Date(d.lastSync).toLocaleString() : '') + '</div>'
     + '<div class="grid2"><button class="btn primary" data-act="importForm">Import CSV</button><button class="btn" data-act="exportForm">Export CSV</button></div>'
@@ -2203,7 +2412,7 @@ function render() {
   let ov = '';
   if (ui.driver) ov += vDriver();
   if (ui.sheet) { const sh = ui.sheet, b = sh.id && byId(sh.id);
-    const inner = sh.type === 'booking' ? (b ? sheetBooking(b) : '') : sh.type === 'add' ? sheetAdd() : sh.type === 'reopt' ? sheetReopt() : sh.type === 'confirm' ? '<div class="grab"></div><h3>' + esc(sh.title) + '</h3><div class="muted">' + esc(sh.text) + '</div><div class="grid2"><button class="btn" data-act="closeSheet">Keep</button><button class="btn warn" data-act="confirmYes">' + esc(sh.yes) + '</button></div>' : sheetIO(sh.type);
+    const inner = sh.type === 'booking' ? (b ? sheetBooking(b) : '') : sh.type === 'queue' ? sheetQueue() : sh.type === 'didSend' ? sheetDidSend() : sh.type === 'add' ? sheetAdd() : sh.type === 'reopt' ? sheetReopt() : sh.type === 'confirm' ? '<div class="grab"></div><h3>' + esc(sh.title) + '</h3><div class="muted">' + esc(sh.text) + '</div><div class="grid2"><button class="btn" data-act="closeSheet">Keep</button><button class="btn warn" data-act="confirmYes">' + esc(sh.yes) + '</button></div>' : sheetIO(sh.type);
     if (inner) ov += '<div class="scrim" data-act="scrim"><div class="sheet" role="dialog" aria-modal="true">' + inner + '</div></div>'; else ui.sheet = null; }
   $('#overlay').innerHTML = ov;
   const strip = $('.cal.strip'), selEl = strip && strip.querySelector('.sel'); if (selEl) strip.scrollLeft = selEl.offsetLeft - strip.offsetLeft - strip.clientWidth / 2 + selEl.offsetWidth / 2;
@@ -2237,10 +2446,10 @@ const A = {
   pickDate(el) { ui.routeDate = el.dataset.date; ui.compare = null; render(); },
   filter(el) { const g = el.dataset.g; ui.filters[g] = ui.filters[g] === el.dataset.v ? '' : el.dataset.v; render(); },
   open(el) { ui.sheet = { type: 'booking', id: el.dataset.id }; render(); },
-  closeSheet() { ui.sheet = null; ui.importPreview = null; render(); },
+  closeSheet() { const back = ui.sheet && ui.sheet.type === 'confirm' && ui.sheet.back; ui.sheet = back || null; ui.importPreview = null; render(); },
   scrim(el, e) { if (e.target === el) A.closeSheet(); },
   toggle(el) { ui.open[el.dataset.key] = !ui.open[el.dataset.key]; render(); },
-  undo() { const l = undo(); ui.justDone = null; ui.recs = null; render(); toast(l ? 'Undone: ' + l : 'Nothing to undo.'); autoPush(); },
+  undo() { const l = undo(); if (ui.justDone && !(byId(ui.justDone) && byId(ui.justDone).status === 'Completed')) ui.justDone = null; ui.recs = null; render(); toast(l ? 'Undone: ' + l : 'Nothing to undo.'); autoPush(); },
   refresh() {
     if (Sheets.ready() && !isDemo()) return run('Syncing with Google Sheets…', async () => { const r = await Sheets.sync(); toast('Sheet synced: ' + r.pulled.added + ' new, ' + r.pulled.updated + ' updated, ' + r.pushed.updated + ' written back.' + (r.pushed.notFound.length ? ' ' + r.pushed.notFound.length + ' rows not found in the sheet.' : '')); });
     ui.sheet = { type: 'import' }; render();
@@ -2255,7 +2464,7 @@ const A = {
   demo(el) { enterDemo(el.dataset.kind); ui.tab = el.dataset.kind === 'season' ? 'dash' : 'routes'; ui.routeDate = ''; lastMapKey = ''; render(); toast('Demo data loaded. Fictional customers only.'); },
   exitDemo() { exitDemo(); ui.routeDate = ''; render(); toast('Back to your real bookings.'); },
   clearAll() { askConfirm('Erase everything?', 'Removes all ' + bookings().length + ' bookings, routes and progress from this device. Your Google Sheet is not touched. Back up first if unsure.', 'Erase', () => { pushUndo('Erase all'); state.data[state.dataset] = isDemo() ? makeDemo('season') : newData(); if (!isDemo()) state.data.real = newData(); saveNow(); toast('Erased.', true); }); },
-  confirmYes() { const fn = ui.sheet && ui.sheet.fn; ui.sheet = null; if (fn) fn(); render(); },
+  confirmYes() { const fn = ui.sheet && ui.sheet.fn, back = ui.sheet && ui.sheet.back; ui.sheet = back || null; if (fn) fn(); render(); },
   genToken() { const a = new Uint8Array(16); crypto.getRandomValues(a); S().sheetsToken = Array.from(a, x => x.toString(16).padStart(2, '0')).join(''); save(); render(); toast('Token created. Paste the same token into the script.'); },
   testSheets() { run('Contacting your sheet…', async () => { const d = await Sheets.call({ action: 'ping' }); toast('Connected to "' + d.sheet + '" (' + d.rows + ' booking rows).'); }); },
   addForm() { ui.sheet = { type: 'add' }; render(); },
@@ -2287,6 +2496,15 @@ const A = {
   move(el) { try { moveStop(ui.routeDate, el.dataset.id, +el.dataset.dir); } catch (e) { toast(e.message); } lastMapKey = ''; render(); },
   reopt() { ui.sheet = { type: 'reopt' }; render(); },
   reoptGo() { const origin = $('#rorigin').value; ui.sheet = null; ui.justDone = null; doOptimize('optimize', origin); },
+  queue(el) { ui.sheet = { type: 'queue', kind: el.dataset.kind, skipped: [], done: 0 }; render(); },
+  qSkip(el) { ui.sheet.skipped.push(el.dataset.id); render(); },
+  commOpen(el) { const b = byId(el.dataset.id); if (!b) return; noteOpened(b, el.dataset.type); delete ui.resend[b.id + ':' + el.dataset.type]; setTimeout(render, 600); },
+  commSent(el) { const b = byId(el.dataset.id), t = el.dataset.type; if (!b) return; markSent(b, t); if (ui.sheet && ui.sheet.type === 'queue') ui.sheet.done = (ui.sheet.done || 0) + 1; else if (ui.sheet && ui.sheet.type === 'didSend') ui.sheet = null; render(); toast(COMM[t].past + ': ' + b.name + '.', true); },
+  commNotSent() { clearOpen(); if (ui.sheet && ui.sheet.type === 'didSend') ui.sheet = null; render(); },
+  commAgain(el) { const b = byId(el.dataset.id), t = el.dataset.type, c = comms(b)[t], back = ui.sheet; askConfirm('Send this again?', COMM[t].label + ' to ' + b.name + ' was marked sent ' + sentAt(c.sentAt) + '. Sending again means they get it twice.', 'Show send button', () => { ui.resend[b.id + ':' + t] = true; }); ui.sheet.back = back; },
+  commUnmark(el) { const b = byId(el.dataset.id); unmarkSent(b, el.dataset.type); delete ui.resend[b.id + ':' + el.dataset.type]; render(); toast('Marked not sent.', true); },
+  optTomorrow() { const back = ui.sheet; if (!seasonDates().includes(tomorrow())) return toast('Tomorrow isn\u2019t a pickup day.');
+    run('Optimizing tomorrow\u2019s route…', async busy => { await planRoute(tomorrow(), { mode: 'optimize', busy }); ui.sheet = back; lastMapKey = ''; }); },
   fit() { MapView.fit(); },
   locate() { run('Finding you…', async () => { ui.gps = await getGPS(); lastMapKey = ''; }); }
 };
@@ -2315,13 +2533,16 @@ document.addEventListener('change', e => {
     rd.onload = () => { if (d.file === 'import') { ui.importText = String(rd.result); try { ui.importPreview = previewRows(C.parseCSV(ui.importText)); } catch (err) { toast(err.message); } render(); } else { ui.restoreText = String(rd.result); toast('Backup file read. Tap Replace to restore.'); } };
     rd.readAsText(f); }
 });
+function askIfSent() { if (document.hidden || !pendingOpen()) return; if (ui.sheet && ['queue', 'didSend', 'booking', 'confirm'].includes(ui.sheet.type)) { render(); return; } if (ui.driver && ui.justDone === pendingOpen().id) { render(); return; } ui.sheet = { type: 'didSend' }; render(); }
+document.addEventListener('visibilitychange', () => setTimeout(askIfSent, 250));
+window.addEventListener('pageshow', () => setTimeout(askIfSent, 250));
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
 /* ---------- boot ---------- */
-loadState(); applyTheme(); render();
+loadState(); applyTheme(); render(); setTimeout(askIfSent, 300);
 
-window.__app = { get state() { return state; }, ui, A, C, S, D, bookings, byId, getRoute, eligible, stats, dayStats, price, Sheets, Geo, Road, doneEntries, exportCSV, undoStack };
+window.__app = { get state() { return state; }, ui, A, C, S, D, bookings, byId, getRoute, eligible, stats, dayStats, price, Sheets, Geo, Road, doneEntries, exportCSV, undoStack, commState, commText, commLink, queue, windowFor, comms, pendingOpen, tomorrow, today };
 })();
 </script>
 </body>
