@@ -1419,7 +1419,16 @@ const MSG = {
     return 'Hi ' + firstName(b.name) + '! This is ' + (s.ownerName || 'Ethan') + ' with ' + (s.businessName || 'Atlanta Christmas Tree Removal') + '. Your ' + svc + ' is confirmed for ' + longDate(b.confirmedDate) + ' for ' + money(price) + ". I'll text you the day before with an estimated pickup window. Thank you!\n\n"
       + (b.service === 'indoor' ? 'Please remove all decorations and lights before pickup. Indoor removal does not include sweeping or vacuuming.' : 'Please leave your tree outside with all decorations and the stand removed.');
   },
-  remind(b, s, window) { return 'Hi ' + firstName(b.name) + '! Just a reminder that your Christmas tree removal is tomorrow. Your estimated pickup window is ' + window + '. Thank you!'; },
+  /* Unpaid customers are asked to pay before pickup: Venmo (with your username) unless they chose cash only. */
+  remind(b, s, window, price) {
+    let pay = '';
+    if (!b.paid && price > 0) {
+      const m = String(b.payMethod || '');
+      if (/cash/i.test(m) && !/venmo/i.test(m)) pay = ' Please have ' + money(price) + ' in cash ready at pickup.';
+      else pay = ' Please send ' + money(price) + ' by Venmo' + (s.venmoHandle ? ' to @' + String(s.venmoHandle).replace(/^@/, '') : '') + ' before pickup.';
+    }
+    return 'Hi ' + firstName(b.name) + '! Just a reminder that your Christmas tree removal is tomorrow. Your estimated pickup window is ' + window + '.' + pay + ' Thank you!';
+  },
   complete(b, s, price) {
     let t = 'Hi ' + firstName(b.name) + '! Your Christmas tree has been picked up. Thank you for using ' + (s.businessName || 'Atlanta Christmas Tree Removal') + '!';
     if (!b.paid && price > 0) t += '\n\nThe amount due is ' + money(price) + ' ' + payPhrase(b.payMethod, s.venmoHandle) + '.';
@@ -1462,7 +1471,7 @@ const DEFAULTS = {
   navApp: 'apple', units: 'mi', theme: 'dark',
   priceOutdoor: 20, priceIndoor: 40, priceRev: 2, seasonStart: '2026-12-26', seasonEnd: '2027-01-08', timeZone: 'America/New_York',
   osrmUrl: 'https://router.project-osrm.org', maxNavStops: 10, sheetsUrl: '', sheetsToken: '',
-  businessName: 'Atlanta Christmas Tree Removal', ownerName: 'Ethan', venmoHandle: '', windowMin: 120
+  businessName: 'Atlanta Christmas Tree Removal', ownerName: 'Ethan', venmoHandle: 'ethanbass13', venmoRev: 1, windowMin: 120
 };
 const DEMO_HOME = { lat: 33.7946, lng: -84.3513, src: 'demo', label: 'Demo start point (Morningside)' };
 const KNOWN_GEO = { '650 ponce de leon ave ne atlanta ga 30308': { lat: 33.773430, lng: -84.365692, src: 'US Census', label: '650 PONCE DE LEON AVE NE, ATLANTA, GA, 30308' } };
@@ -1485,7 +1494,7 @@ const price = b => C.finalPrice(b, S());
 /* Price change of Nov 2026 ($30/$60 -> $20/$40). Runs once per device (and on restoring an older backup). A standard price still at the old default moves to the new one; one you set yourself is left alone. Real bookings already on the device with no sheet price and no override keep the price they were booked at, stored as an override, so no agreed price changes silently. */
 const PRICE_REV = 2;
 function migratePrices() { const s = state.settings, was = { outdoor: s.priceOutdoor, indoor: s.priceIndoor }; if (s.priceOutdoor === 30) s.priceOutdoor = DEFAULTS.priceOutdoor; if (s.priceIndoor === 60) s.priceIndoor = DEFAULTS.priceIndoor; for (const b of (state.data.real.bookings || [])) { const k = b.service === 'indoor' ? 'indoor' : 'outdoor', now = k === 'indoor' ? s.priceIndoor : s.priceOutdoor; if (b.priceOverride == null && b.sheetPrice == null && was[k] !== now) { b.priceOverride = was[k]; if (b.src === 'sheet') { if (!b.dirty) b.dirty = {}; b.dirty.priceOverride = true; } } } s.priceRev = PRICE_REV; save(); }
-function adopt(s) { const rev = s.settings && s.settings.priceRev; state = s; state.settings = Object.assign({}, DEFAULTS, s.settings); if (!state.data.real) state.data.real = newData(); if (!state.geo) state.geo = {}; if (!(rev >= PRICE_REV)) migratePrices(); migrateBookings(); }
+function adopt(s) { const rev = s.settings && s.settings.priceRev, vrev = s.settings && s.settings.venmoRev; state = s; state.settings = Object.assign({}, DEFAULTS, s.settings); if (!(vrev >= 1)) { if (!state.settings.venmoHandle) state.settings.venmoHandle = DEFAULTS.venmoHandle; state.settings.venmoRev = 1; } if (!state.data.real) state.data.real = newData(); if (!state.geo) state.geo = {}; if (!(rev >= PRICE_REV)) migratePrices(); migrateBookings(); }
 /* Older saved bookings (before multiple preferred dates and message tracking) are upgraded in place; nothing is dropped. */
 function migrateBookings() {
   for (const key of ['real', 'demo']) { const d = state.data[key]; if (!d) continue;
@@ -1959,7 +1968,7 @@ function commState(b, type) {
 function commText(b, type) {
   const s = S(), p = price(b);
   if (type === 'confirm') return C.MSG.confirm(b, s, p);
-  if (type === 'remind') { const w = windowFor(b); return w ? C.MSG.remind(b, s, w.text) : ''; }
+  if (type === 'remind') { const w = windowFor(b); return w ? C.MSG.remind(b, s, w.text, p) : ''; }
   return C.MSG.complete(b, s, p);
 }
 const isAndroid = () => /android/i.test(navigator.userAgent || '');
@@ -2068,6 +2077,7 @@ function commBlock(b, type, big) {
     ctl = openA(type === 'confirm' ? 'Send Confirmation' : type === 'remind' ? 'Send Reminder' : 'Send Completion', true) + '<button class="btn sm ghost" data-act="commSent" data-id="' + b.id + '" data-type="' + type + '">Already sent it? Mark sent</button>';
   }
   return '<div class="msgrow"><div class="row"><span class="strong">' + COMM[type].label + '</span>' + status + '</div>'
+    + (type === 'remind' && !S().venmoHandle && /by Venmo before pickup/.test(text) ? '<div class="banner warn"><span>Add your Venmo username in <b>Settings → Customer messages</b> so this text tells them where to pay.</span></div>' : '')
     + (w ? '<div class="small muted">Window ' + esc(w.text) + (w.approx ? ' (from approximate times)' : '') + ' · route ETA based</div>' : '')
     + '<div class="msgbox">' + esc(text) + '</div>' + ctl + '</div>';
 }
@@ -2339,7 +2349,7 @@ function vSet() {
     + '<h2>Truck</h2><div class="card col"><div class="grid3">' + f('capacity', 'Truck capacity (spaces)', 'number') + f('standardSpaces', 'Standard tree', 'number') + f('oversizedSpaces', 'Oversized tree', 'number') + '</div><div class="hint">Capacity is an estimate. What loads safely on the day always wins; adjust the load in Driver Mode.</div></div>'
     + '<h2>Time</h2><div class="card col"><div class="grid3">' + f('outdoorMin', 'Outdoor pickup (min)', 'number') + f('indoorMin', 'Indoor removal (min)', 'number') + f('disposalMin', 'Disposal (min)', 'number') + '</div><div class="grid2">' + f('startTime', 'Default start time', 'time') + f('maxHours', 'Max working hours per day', 'number') + '</div></div>'
     + '<h2>Prices and season</h2><div class="card col"><div class="grid2">' + f('priceOutdoor', 'Outdoor pickup ($)', 'number') + f('priceIndoor', 'Indoor removal ($)', 'number') + f('seasonStart', 'First pickup day', 'date') + f('seasonEnd', 'Last pickup day', 'date') + '</div><div class="hint">A price in your sheet, or an override, replaces the standard price.</div></div>'
-    + '<h2>Customer messages</h2><div class="card col"><div class="grid2">' + f('ownerName', 'Your first name', 'text') + f('businessName', 'Business name', 'text') + f('venmoHandle', 'Venmo username (optional)', 'text', 'placeholder="added when Venmo is owed" autocomplete="off"') + f('windowMin', 'Pickup window length (minutes)', 'number') + '</div><div class="hint">Texts open in Messages for you to send. Nothing is sent automatically, and no SMS service or account is used.</div></div>'
+    + '<h2>Customer messages</h2><div class="card col"><div class="grid2">' + f('ownerName', 'Your first name', 'text') + f('businessName', 'Business name', 'text') + f('venmoHandle', 'Venmo username', 'text', 'placeholder="used in reminder texts" autocomplete="off"') + f('windowMin', 'Pickup window length (minutes)', 'number') + '</div><div class="hint">Texts open in Messages for you to send. Nothing is sent automatically, and no SMS service or account is used.</div></div>'
     + '<h2>Navigation and display</h2><div class="card col">' + sel('navApp', 'Navigation application', [['apple', 'Apple Maps'], ['apple-legacy', 'Apple Maps (older link format)'], ['google', 'Google Maps']]) + '<div class="grid2">' + sel('units', 'Distance units', [['mi', 'Miles'], ['km', 'Kilometers']]) + sel('theme', 'Appearance', [['dark', 'Dark'], ['light', 'Light']]) + '</div>' + f('maxNavStops', 'Stops per full-route Maps link', 'number') + '</div>'
     + '<h2>Bookings data</h2><div class="card col"><div class="small muted">' + bookings().length + ' bookings on this device' + (d.lastImport ? ' · last import ' + new Date(d.lastImport).toLocaleString() : '') + (d.lastSync ? ' · last sheet sync ' + new Date(d.lastSync).toLocaleString() : '') + '</div>'
     + '<div class="grid2"><button class="btn primary" data-act="importForm">Import CSV</button><button class="btn" data-act="exportForm">Export CSV</button></div>'
